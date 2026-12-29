@@ -11,8 +11,9 @@ import { generateMusicManifest } from "./generate_music_manifest.mjs";
 
 const PORT = parseInt(process.env.PORT || "8080", 10);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_DIR = path.resolve(__dirname, "../..");
-const WEB_DIR = path.join(REPO_DIR, "web");
+// ROOT serves another directory instead, e.g. the build in dist/
+const REPO_DIR = path.resolve(process.env.ROOT || path.join(__dirname, "../.."));
+const WEB_DIR = path.join(__dirname, "..");
 
 await generateMusicManifest();
 
@@ -31,6 +32,8 @@ const MIME_TYPES = {
   ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+  ".webmanifest": "application/manifest+json",
   ".wav": "audio/wav",
   ".mp4": "video/mp4",
   ".png": "image/png",
@@ -65,6 +68,7 @@ const server = http.createServer((req, res) => {
 
     res.writeHead(200, {
       "Content-Type": contentType,
+      "Content-Length": stats.size,
       "Cache-Control": "no-cache",
     });
 

@@ -39,6 +39,15 @@ npm test        # game rules, checked against the Python edition
 npm run smoke   # plays the real page in headless Chrome
 ```
 
+Build the deployable site, with offline support, into `dist/` and try it:
+
+```bash
+npm run build
+npm run preview
+```
+
+Pushing to `main` builds and deploys it to GitHub Pages.
+
 ### Desktop version
 
 ```bash

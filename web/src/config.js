@@ -139,21 +139,20 @@ export const TIER_NAMES = {
 
 const SOUND_BASE_URL = new URL("../assets/sounds/", import.meta.url);
 export const MUSIC_MANIFEST_PATH = new URL("../assets/bg-music/manifest.json", import.meta.url).href;
+export const MUSIC_CACHE = "shuffall-music-v1"; // filled by sw.js as tracks are played
 export const BACKGROUND_MUSIC_FALLBACK_PATH = new URL(
-  "../assets/bg-music/background.mp3",
+  "../assets/bg-music/background.m4a",
   import.meta.url
 ).href;
 
 export const SOUND_PATHS = {
-  pickup: new URL("dice_grab.wav", SOUND_BASE_URL).href,
-  place: new URL("chips_place_1.wav", SOUND_BASE_URL).href,
-  confirm: new URL("item_equip.wav", SOUND_BASE_URL).href,
-  success: new URL("grand_piano_chime_positive.wav", SOUND_BASE_URL).href,
-  bingo: new URL("coin_jingle_small.wav", SOUND_BASE_URL).href,
-  error: new URL("grand_piano_negative_quick.wav", SOUND_BASE_URL).href,
-  grow: new URL("lock_quick.wav", SOUND_BASE_URL).href,
-  warning: new URL("grand_piano_negative_long.wav", SOUND_BASE_URL).href,
-  game_over: new URL("grand_piano_defeated.wav", SOUND_BASE_URL).href,
+  pickup: new URL("dice_grab.mp3", SOUND_BASE_URL).href,
+  place: new URL("chips_place_1.mp3", SOUND_BASE_URL).href,
+  confirm: new URL("item_equip.mp3", SOUND_BASE_URL).href,
+  success: new URL("grand_piano_chime_positive.mp3", SOUND_BASE_URL).href,
+  bingo: new URL("coin_jingle_small.mp3", SOUND_BASE_URL).href,
+  error: new URL("grand_piano_negative_quick.mp3", SOUND_BASE_URL).href,
+  grow: new URL("lock_quick.mp3", SOUND_BASE_URL).href,
+  warning: new URL("grand_piano_negative_long.mp3", SOUND_BASE_URL).href,
+  game_over: new URL("grand_piano_defeated.mp3", SOUND_BASE_URL).href,
 };
-
-export const SOUND_FALLBACK_PATHS = {};

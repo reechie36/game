@@ -6,4 +6,4 @@ __pycache__/
 player_profile.json
 node_modules/
 env.js
-
+dist/

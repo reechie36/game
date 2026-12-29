@@ -5,8 +5,8 @@
 
 import {
   BACKGROUND_MUSIC_FALLBACK_PATH,
+  MUSIC_CACHE,
   MUSIC_MANIFEST_PATH,
-  SOUND_FALLBACK_PATHS,
   SOUND_PATHS,
 } from "./config.js";
 
@@ -127,8 +127,18 @@ export class AudioEngine {
     return this.musicTracks;
   }
 
-  async playNextMusic() {
+  /** Offline, only tracks that were played before are available. */
+  async playableTracks() {
     const tracks = await this.loadMusicTracks();
+    if (navigator.onLine !== false || !window.caches) return tracks;
+    const cached = await (await caches.open(MUSIC_CACHE)).keys();
+    const urls = new Set(cached.map((request) => request.url));
+    return tracks.filter((track) => urls.has(track));
+  }
+
+  async playNextMusic() {
+    const tracks = await this.playableTracks();
+    if (!tracks.length) return;
     if (tracks.length > 1) {
       let nextIndex = this.currentMusicIndex;
       while (nextIndex === this.currentMusicIndex) {
@@ -148,15 +158,12 @@ export class AudioEngine {
     this.music.pause();
   }
 
-  async loadSound(name, path, fallbackPath) {
+  async loadSound(name, path) {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
     try {
-      let res = await fetch(path);
-      if (!res.ok && fallbackPath) {
-        res = await fetch(fallbackPath);
-      }
+      const res = await fetch(path);
       if (!res.ok) {
         console.warn(`Could not load audio file for ${name}: ${res.status}`);
         return;
@@ -176,8 +183,7 @@ export class AudioEngine {
 
     const promises = [];
     for (const [name, path] of Object.entries(SOUND_PATHS)) {
-      const fallback = SOUND_FALLBACK_PATHS[name];
-      promises.push(this.loadSound(name, path, fallback));
+      promises.push(this.loadSound(name, path));
     }
     this.preloadPromise = Promise.allSettled(promises).then(() => {
       this.preloadPromise = null;

@@ -13,13 +13,10 @@ REPO_DIR = os.path.dirname(WEB_DIR)
 GLOBAL_ASSETS_DIR = os.path.join(REPO_DIR, "assets")
 GLOBAL_DATA_DIR = os.path.join(GLOBAL_ASSETS_DIR, "data")
 GLOBAL_FONTS_DIR = os.path.join(GLOBAL_ASSETS_DIR, "fonts")
-GLOBAL_SOUNDS_DIR = os.path.join(GLOBAL_ASSETS_DIR, "sounds")
 
 WEB_ASSETS_DIR = os.path.join(WEB_DIR, "assets")
-WEB_SOUNDS_DIR = os.path.join(WEB_ASSETS_DIR, "sounds")
 
 os.makedirs(WEB_ASSETS_DIR, exist_ok=True)
-os.makedirs(WEB_SOUNDS_DIR, exist_ok=True)
 
 # 1. Export words.json
 merged_path = os.path.join(GLOBAL_DATA_DIR, "merged.csv")
@@ -45,7 +42,11 @@ word_tiers.update({"a": 1, "i": 1})
 word_frequencies.setdefault("a", 1)
 word_frequencies.setdefault("i", 1)
 
-words_data = {w: [word_tiers[w], word_frequencies.get(w, 1)] for w in word_tiers}
+# Grouped by rarity tier: {"1": "the of and ...", "2": ...}
+words_by_tier = {}
+for w, tier in word_tiers.items():
+    words_by_tier.setdefault(int(tier), []).append(w)
+words_data = {str(t): " ".join(sorted(words_by_tier[t])) for t in sorted(words_by_tier)}
 
 words_json_path = os.path.join(WEB_ASSETS_DIR, "words.json")
 with open(words_json_path, "w", encoding="utf-8") as f:
@@ -56,7 +57,7 @@ with open(words_json_path, "rb") as f_in:
     compressed = gzip.compress(f_in.read())
 gzip_size = len(compressed)
 
-print(f"words.json generated with {len(words_data)} words.")
+print(f"words.json generated with {len(word_tiers)} words.")
 print(f"Raw size: {raw_size:,} bytes ({raw_size/1024:.1f} KB)")
 print(f"Gzip size: {gzip_size:,} bytes ({gzip_size/1024:.1f} KB)")
 
@@ -105,26 +106,6 @@ if os.path.exists(font_src):
     shutil.copy2(font_src, font_dst)
     print("Copied FiraMono-Regular.ttf to web/assets/")
 
-# 4. Copy sounds
-sound_files = [
-    "dice_grab.wav",
-    "chips_place_1.wav",
-    "item_equip.wav",
-    "grand_piano_chime_positive.wav",
-    "coin_jingle_small.wav",
-    "grand_piano_negative_quick.wav",
-    "lock_quick.wav",
-    "grand_piano_negative_long.wav",
-    "grand_piano_defeated.wav",
-]
-
-for sf in sound_files:
-    src_file = os.path.join(GLOBAL_SOUNDS_DIR, sf)
-    dst_file = os.path.join(WEB_SOUNDS_DIR, sf)
-    if os.path.exists(src_file):
-        shutil.copy2(src_file, dst_file)
-        print(f"Copied sound: {sf}")
-    else:
-        print(f"Warning: sound file {src_file} not found!")
+# Sound effects in web/assets/sounds are MP3 versions of assets/sounds/*.wav
 
 print("\nExport completed successfully.")

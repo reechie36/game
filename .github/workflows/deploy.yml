@@ -39,13 +39,16 @@ jobs:
           grep -q 'SUPABASE_URL: "' web/env.js
           grep -q 'SUPABASE_ANON_KEY: "' web/env.js
 
+      - name: Build site
+        run: node web/tools/build.mjs
+
       - name: Setup Pages
         uses: actions/configure-pages@v4
 
       - name: Upload Artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: './web'
+          path: './dist'
 
       - name: Deploy to GitHub Pages
         id: deployment

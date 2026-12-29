@@ -881,3 +881,45 @@ input {
     display: none;
   }
 }
+
+.menu-btn[hidden],
+.update-bar[hidden] {
+  display: none;
+}
+
+.update-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  max-width: 450px;
+  margin-bottom: 18px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--accent-gold);
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.update-bar .menu-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+.install-help,
+.credits {
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.credits summary {
+  padding: 8px;
+  cursor: pointer;
+}
+
+.credits p {
+  margin-top: 6px;
+  opacity: 0.8;
+}

@@ -4,7 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Shuffall</title>
-  <link rel="stylesheet" href="css/style.css?v=20">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#121218">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Shuffall">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="icon" type="image/x-icon" href="assets/icon.ico">
   <meta name="description" content="Shuffall is a fast-paced word game where you form words from falling letters. Survive as long as you can in Endless mode or race against the clock in Time Attack mode.">
   <meta name="keywords" content="Shuffall, word game, letter game, endless mode, time attack, vocabulary, spelling, puzzle game">
@@ -39,6 +46,10 @@
     <div id="menu-overlay" class="overlay">
       <div class="menu-letter-rain" aria-hidden="true"></div>
       <div class="overlay-panel">
+        <div id="update-bar" class="update-bar" role="status" hidden>
+          <span>New version ready</span>
+          <button id="btn-update" class="menu-btn" type="button">UPDATE</button>
+        </div>
         <h1 class="title-large home-title">Shuffall</h1>
         <form id="menu-name-form" class="name-form">
           <div class="menu-name-row">
@@ -61,6 +72,10 @@
           <button id="btn-menu-howto" class="menu-btn">HOW TO PLAY</button>
           <button id="btn-menu-leaderboard" class="menu-btn">LEADERBOARD</button>
           <button id="btn-menu-settings" class="menu-btn">SETTINGS</button>
+          <button id="btn-menu-install" class="menu-btn" hidden>INSTALL APP</button>
+          <p id="ios-install-help" class="install-help" hidden>
+            In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.
+          </p>
         </div>
       </div>
     </div>
@@ -163,6 +178,12 @@
             </div>
           </div>
           <button id="btn-settings-mute" class="menu-btn">MUTE SOUND</button>
+          <details class="credits">
+            <summary>Music credits</summary>
+            <p>"Incredulity", "Permafrost" and "Phase Shift" by Scott Buckley</p>
+            <p>"Canon in D Major" by Kevin MacLeod, CC BY 3.0 (creativecommons.org/licenses/by/3.0)</p>
+            <p>Mozart: Andante, Concerto K. 467, played by Markus Staab</p>
+          </details>
           <button id="btn-settings-back" class="menu-btn primary" style="margin-top: 10px;">BACK</button>
         </div>
       </div>
@@ -234,6 +255,6 @@
   </div>
 
   <script src="env.js"></script>
-  <script type="module" src="src/main.js?v=19"></script>
+  <script type="module" src="src/main.js"></script>
 </body>
 </html>

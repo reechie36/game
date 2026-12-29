@@ -9,7 +9,7 @@
  * env.js and all remote hosts are blocked, so no scores are ever submitted.
  */
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -17,6 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DEV_SERVER = path.join(path.dirname(fileURLToPath(import.meta.url)), "dev_server.mjs");
+const BUILD = path.join(path.dirname(DEV_SERVER), "build.mjs");
 const shotsArg = process.argv.indexOf("--shots");
 const SHOTS = shotsArg > 0 ? path.resolve(process.argv[shotsArg + 1]) : null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -438,6 +439,35 @@ const scenarios = {
     await p.shot("fx-results");
   }],
 
+  "leaderboard: scores earned offline are sent later, once": [PHONE, async (p) => {
+    await p.eval(`import("/web/src/config.js").then(({ SUPABASE_CONFIG }) => {
+      Object.assign(SUPABASE_CONFIG, { url: "http://leaderboard.test", anonKey: "k" });
+      window.net = "down"; window.posts = [];
+      const real = window.fetch;
+      window.fetch = async (url, options = {}) => {
+        if (!String(url).startsWith("http://leaderboard.test")) return real(url, options);
+        if (net === "down") throw new TypeError("offline");
+        if (net === "paused") return new Response("{}", { status: 503 });
+        if (options.method !== "POST") return Response.json([]);
+        const body = JSON.parse(options.body);
+        if (body.score === 13) return Response.json({ message: "refused" }, { status: 400 });
+        posts.push([String(url).split("/").pop(), body.score]);
+        return new Response(null, { status: 201 });
+      };
+      shuffall.profileManager.setPlayerName("tester");
+    })`);
+    const pending = () => p.eval(`JSON.parse(localStorage.getItem("shuffall_pending_scores") || "[]").length`);
+    await p.eval(`shuffall.leaderboard.submitAndRefresh(10, "cat", "endless")`);
+    assert((await p.eval("shuffall.leaderboard.error")).includes("back online"), "should explain the delay");
+    await p.eval(`net = "paused"; shuffall.leaderboard.submitAndRefresh(11, "dog", "time_attack", 120000)`);
+    assert((await pending()) === 2, "both scores should wait");
+    await p.eval(`net = "up"; window.dispatchEvent(new Event("online")); shuffall.leaderboard.flush().then(() => 0)`);
+    assert((await pending()) === 0, "queue should be empty");
+    assert((await p.eval("JSON.stringify(posts)")) === '[["endless_leaderboard",10],["timetrial_leaderboard",11]]', `posted ${await p.eval("JSON.stringify(posts)")}`);
+    await p.eval(`shuffall.leaderboard.submitAndRefresh(13, "bad", "endless")`);
+    assert((await p.eval("shuffall.leaderboard.error")).includes("refused") && (await pending()) === 0, "refused scores must not be retried");
+  }],
+
   "effects: off means still, skip works": [PHONE, async (p) => {
     await p.eval(`shuffall.handleOpenSettings()`);
     await p.shot("fx-settings");
@@ -487,6 +517,68 @@ const soloScenarios = {
   }],
 };
 
+/** The built site: installability, offline play, music ranges and updates. */
+async function pwaScenario(p, site) {
+  const loaded = () => retry(() => p.eval("Boolean(window.shuffall)"), "built game to load");
+  const version = () => p.eval(`document.querySelector('meta[name="app-version"]').content`);
+  const barHidden = () => p.eval(`document.getElementById("update-bar").hidden`);
+  const manifest = await p.cdp.send("Page.getAppManifest");
+  assert(!manifest.errors.length, `manifest: ${manifest.errors[0]?.message}`);
+  const { installabilityErrors } = await p.cdp.send("Page.getInstallabilityErrors");
+  // Test pages run in private windows, where installing is never offered
+  const blockers = installabilityErrors.filter((e) => e.errorId !== "in-incognito");
+  assert(!blockers.length, `not installable: ${blockers.map((e) => e.errorId)}`);
+
+  await p.eval("navigator.serviceWorker.ready.then(() => 0)");
+  assert(await barHidden(), "a first install is not an update");
+  await p.cdp.send("Page.reload");
+  await sleep(300);
+  await loaded();
+  assert(await p.eval("Boolean(navigator.serviceWorker.controller)"), "service worker should be in control");
+
+  const ranges = JSON.parse(await p.eval(`(async () => {
+    const { tracks } = await (await fetch("assets/bg-music/manifest.json")).json();
+    const get = async (range) => {
+      const r = await fetch("assets/bg-music/" + tracks[0], { headers: { Range: range } });
+      return [r.status, (await r.arrayBuffer()).byteLength, r.headers.get("Content-Range")];
+    };
+    return JSON.stringify([await get("bytes=0-"), await get("bytes=0-1"), await get("bytes=100-299")]);
+  })()`));
+  const size = ranges[0][1];
+  assert(ranges.every(([status]) => status === 206), `music ranges need status 206: ${JSON.stringify(ranges)}`);
+  assert(ranges[1][1] === 2 && ranges[2][1] === 200, "wrong range length");
+  assert(ranges[2][2] === `bytes 100-299/${size}`, `wrong range header ${ranges[2][2]}`);
+
+  // Release a new version while a game is running
+  const before = await version();
+  site.build("next release");
+  await p.play();
+  await p.eval("navigator.serviceWorker.getRegistration().then((r) => r.update()).then(() => 0)");
+  await retry(async () => !(await barHidden()), "update to be offered");
+  assert((await p.state()) === "playing" && (await version()) === before, "an update must not touch a running game");
+  assert(await p.eval(`document.getElementById("menu-overlay").classList.contains("hidden")`), "update offer should wait in the menu");
+  await p.eval(`shuffall.switchState("menu")`);
+  await p.shot("pwa-update");
+  await p.click("btn-update");
+  await retry(async () => (await version()) !== before && (await p.eval("Boolean(window.shuffall)")), "new version after updating");
+  assert(await barHidden(), "update bar should be gone");
+  assert((await p.eval(`caches.keys().then((k) => k.filter((n) => n.startsWith("shuffall-app-")).length)`)) === 1, "old version should be deleted");
+
+  // Pull the plug
+  await site.stop();
+  await p.cdp.send("Page.reload");
+  await sleep(300);
+  await loaded();
+  await p.play();
+  await p.fill(0, "cat");
+  await p.eval("shuffall.board.try_clear_segment(0, 0, 2, performance.now()); 0");
+  await retry(() => p.eval("shuffall.board.score > 0"), "scoring offline", 3000);
+  await p.eval("shuffall.audio.preloadAll().then(() => 0)");
+  assert((await p.eval("shuffall.audio.buffers.size")) === 9, "sound effects should work offline");
+  const tracks = await p.eval(`caches.open("shuffall-music-v1").then((c) => c.keys()).then((k) => k.length)`);
+  assert(tracks >= 1, "played music should stay available offline");
+}
+
 // -- runner ---------------------------------------------------------------
 
 async function openPage(browser, debugPort, url, name, viewport) {
@@ -502,6 +594,25 @@ async function openPage(browser, debugPort, url, name, viewport) {
   await page.cdp.send("Page.navigate", { url });
   await retry(() => page.eval("Boolean(window.shuffall)"), "game to load");
   return page;
+}
+
+/** Build into a temporary directory and serve it. */
+async function serveBuild(dir) {
+  const port = await freePort();
+  const build = (salt) => {
+    const result = spawnSync(process.execPath, [BUILD], {
+      env: { ...process.env, OUT: dir, BUILD_SALT: salt }, encoding: "utf-8",
+    });
+    assert(result.status === 0, `build failed: ${result.stderr}`);
+    // Never ship real leaderboard credentials into a test page
+    fs.writeFileSync(path.join(dir, "env.js"), "window.ENV = {};\n");
+  };
+  build("");
+  const server = spawn(process.execPath, [DEV_SERVER], {
+    env: { ...process.env, ROOT: dir, PORT: String(port) }, stdio: "ignore",
+  });
+  const exited = new Promise((r) => server.once("exit", r));
+  return { port, build, stop: () => { server.kill(); return exited; } };
 }
 
 async function main() {
@@ -523,6 +634,8 @@ async function main() {
     "--disable-backgrounding-occluded-windows",
     `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, "about:blank",
   ], { stdio: "ignore" });
+
+  const site = await serveBuild(path.join(profile, "site"));
 
   let failed = 0;
   try {
@@ -550,12 +663,23 @@ async function main() {
     const queue = Object.entries(scenarios);
     await Promise.all(Array.from({ length: 4 }, () => worker(queue)));
     await worker(Object.entries(soloScenarios));
+
+    try {
+      const page = await openPage(browser, debugPort, `http://localhost:${site.port}/index.html?debug`, "pwa", PHONE);
+      await pwaScenario(page, site);
+      assert(!page.errors.length, `page error: ${page.errors[0]}`);
+      console.log("  ✓ built site: installs, updates politely, works offline");
+    } catch (err) {
+      failed++;
+      console.error(`  ✗ built site: installs, updates politely, works offline\n      ${err.message}`);
+    }
     await browser.send("Browser.close").catch(() => {});
   } finally {
     const exited = chrome.exitCode !== null || new Promise((r) => chrome.once("exit", r));
     await Promise.race([exited, sleep(3000)]);
     chrome.kill();
     server.kill();
+    await site.stop();
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   console.log(failed ? `\n${failed} scenario(s) failed` : "\nAll smoke scenarios passed");

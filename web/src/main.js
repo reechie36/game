@@ -10,6 +10,7 @@ import { InputHandler } from "./input.js";
 import { fitLayout } from "./layout.js";
 import { LeaderboardClient } from "./leaderboard.js";
 import { MenuBackground } from "./menu_background.js";
+import { setupPwa } from "./pwa.js";
 import { ProfileManager } from "./profile.js";
 import { GAME_MODES } from "./config.js";
 import { Renderer } from "./render.js";
@@ -155,6 +156,11 @@ class GameApp {
         this.pauseGame();
       }
     });
+
+    // Scores earned offline
+    const sendPending = () => this.leaderboard.flush().catch(() => {});
+    window.addEventListener("online", sendPending);
+    sendPending();
 
     window.addEventListener("pointerdown", () => this.skipEnding());
 
@@ -353,6 +359,9 @@ class GameApp {
   applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
     this.renderer.refreshTheme();
+    document.querySelector('meta[name="theme-color"]').content = getComputedStyle(
+      document.documentElement
+    ).getPropertyValue("--bg-color").trim();
   }
 
   handleVolumeChange(vol) {
@@ -577,6 +586,7 @@ async function init() {
 
   const app = new GameApp();
   app.start();
+  setupPwa();
   // Used by tools/smoke.mjs to set up board states
   if (new URLSearchParams(location.search).has("debug")) window.shuffall = app;
 }

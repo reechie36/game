@@ -61,7 +61,6 @@ export function randomLetter() {
 // In-memory dictionaries populated via loadWords()
 export const WORD_TIERS = new Map();
 export const WORD_SET = new Set();
-export const WORD_FREQUENCIES = new Map();
 
 let wordsLoaded = false;
 let loadPromise = null;
@@ -81,12 +80,11 @@ export async function loadWords(source = "assets/words.json") {
     } else {
       data = source;
     }
-    for (const [word, [tier, count]] of Object.entries(data)) {
-      const normalized = word.trim().toLowerCase();
-      if (normalized.length >= 1 && normalized.length <= ROW_LEN) {
-        WORD_TIERS.set(normalized, tier);
-        WORD_SET.add(normalized);
-        WORD_FREQUENCIES.set(normalized, count);
+    for (const [tier, words] of Object.entries(data)) {
+      for (const word of words.split(" ")) {
+        if (word.length < 1 || word.length > ROW_LEN) continue;
+        WORD_TIERS.set(word, Number(tier));
+        WORD_SET.add(word);
       }
     }
     // Parity with Python
@@ -94,8 +92,6 @@ export async function loadWords(source = "assets/words.json") {
     WORD_TIERS.set("i", 1);
     WORD_SET.add("a");
     WORD_SET.add("i");
-    WORD_FREQUENCIES.set("a", 1);
-    WORD_FREQUENCIES.set("i", 1);
 
     wordsLoaded = true;
     return true;

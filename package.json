@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "node web/tools/dev_server.mjs",
-    "build": "node web/tools/generate_env.mjs",
+    "build": "node web/tools/generate_env.mjs && node web/tools/build.mjs",
+    "preview": "ROOT=dist node web/tools/dev_server.mjs",
     "test": "node web/tools/test_parity.mjs",
     "smoke": "node web/tools/smoke.mjs",
     "start": "node web/tools/dev_server.mjs"

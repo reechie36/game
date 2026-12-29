@@ -1,12 +1,16 @@
 /**
- * Supabase Leaderboard Client for Letter Rise Web.
- * Connects asynchronously via @supabase/supabase-js with graceful offline fallback.
+ * Leaderboard client: talks to Supabase's REST API directly.
+ *
+ * Scores go through a queue in localStorage, so one earned offline is sent
+ * once the connection is back.
  */
 
 import { LEADERBOARD_LIMIT, SUPABASE_CONFIG } from "./config.js";
 
-// CDN import for supabase-js ESM
-const SUPABASE_CDN = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+const QUEUE_KEY = "shuffall_pending_scores";
+const MAX_QUEUED = 50;
+const TIMEOUT_MS = 15000;
+const TIME_TRIAL_SECONDS = 120;
 
 export class LeaderboardClient {
   constructor(profileManager) {
@@ -16,9 +20,6 @@ export class LeaderboardClient {
     this.error = null;
     this.loading = false;
     this.mode = "endless";
-    this.client = null;
-    this.supabaseModule = null;
-    this.initPromise = this.initClient();
   }
 
   isConfigured() {
@@ -31,61 +32,55 @@ export class LeaderboardClient {
     );
   }
 
-  async initClient() {
-    if (!this.isConfigured()) {
-      return;
-    }
-    try {
-      if (!this.supabaseModule) {
-        this.supabaseModule = await import(SUPABASE_CDN);
-      }
-      const { createClient } = this.supabaseModule;
-      this.client = createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
-    } catch (err) {
-      console.warn("Could not initialize Supabase client:", err);
-      this.error = "Leaderboard offline";
-    }
+  request(path, options = {}) {
+    const { url, anonKey } = SUPABASE_CONFIG;
+    return fetch(`${url.replace(/\/+$/, "")}/rest/v1/${path}`, {
+      ...options,
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
+        ...options.headers,
+      },
+      signal: AbortSignal.timeout?.(TIMEOUT_MS),
+    });
   }
 
   async fetchLeaderboard(mode = this.mode) {
-    await this.initPromise;
-    if (!this.client) {
-      throw new Error("Leaderboard is not configured");
-    }
-    const profile = this.profileManager.profile;
-    const table = tableForMode(mode);
-    const { data, error } = await this.client
-      .from(table)
-      .select("player_name, score, rarest_word_found, client_id, created_at")
-      .order("score", { ascending: false })
-      .order("created_at", { ascending: true })
-      .limit(LEADERBOARD_LIMIT);
-
-    if (error) throw error;
-    return (data || []).map((row, index) => ({
+    const query = new URLSearchParams({
+      select: "player_name,score,rarest_word_found,client_id,created_at",
+      order: "score.desc,created_at.asc",
+      limit: LEADERBOARD_LIMIT,
+    });
+    const response = await this.request(`${tableForMode(mode)}?${query}`);
+    if (!response.ok) throw new Error(await errorMessage(response));
+    const clientId = this.profileManager.profile.client_id;
+    return (await response.json()).map((row, index) => ({
       ...row,
       rank: index + 1,
-      is_me: row.client_id === profile.client_id,
+      is_me: row.client_id === clientId,
     }));
   }
 
+  async load(mode) {
+    this.rows = await this.fetchLeaderboard(mode);
+    this.rank = this.rows.find((r) => r.is_me)?.rank ?? null;
+  }
+
   async refresh(mode = this.mode) {
-    if (this.loading) return;
     this.mode = mode;
+    if (!this.isConfigured()) {
+      this.error = "Offline mode (Supabase not configured)";
+      return;
+    }
     this.loading = true;
     this.error = null;
     try {
-      if (!this.isConfigured()) {
-        this.error = "Offline mode (Supabase not configured)";
-        return;
-      }
-      this.rows = await this.fetchLeaderboard(mode);
-      const me = this.rows.find((r) => r.is_me);
-      this.rank = me ? me.rank : null;
-      this.error = null;
+      await this.load(mode);
     } catch (err) {
-      console.error("Leaderboard refresh error:", err);
-      this.error = "Couldn't reach leaderboard";
+      console.warn("Leaderboard refresh error:", err);
+      this.error = navigator.onLine === false
+        ? "You're offline. The leaderboard needs a connection."
+        : "Couldn't reach leaderboard";
     } finally {
       this.loading = false;
     }
@@ -93,57 +88,103 @@ export class LeaderboardClient {
 
   async submitAndRefresh(score, rarestWord, mode = this.mode, durationMs = 120000) {
     this.mode = mode;
-    await this.initPromise;
+    this.rank = null;
     const profile = this.profileManager.profile;
     if (!profile.public) {
       this.error = "Global sharing is off in Settings";
       return;
     }
-    if (!this.isConfigured() || !this.client) {
+    if (!this.isConfigured()) {
       this.error = "Offline mode (score saved locally)";
       return;
+    }
+
+    const payload = {
+      player_name: profile.player_name || "Unknown",
+      score: Math.round(score * 100) / 100,
+      rarest_word_found: rarestWord || "-",
+      client_id: profile.client_id,
+    };
+    if (mode === "time_attack") {
+      payload.trial_seconds = TIME_TRIAL_SECONDS;
+      payload.duration_ms = Math.round(durationMs);
     }
 
     this.loading = true;
     this.error = null;
     try {
-      const roundedScore = Math.round(score * 100) / 100;
-      const table = tableForMode(mode);
-      const payload = {
-        player_name: profile.player_name || "Unknown",
-        score: roundedScore,
-        rarest_word_found: rarestWord || "-",
-        client_id: profile.client_id,
-      };
-      if (mode === "time_attack") {
-        payload.trial_seconds = TIME_TRIAL_SECONDS;
-        payload.duration_ms = Math.round(durationMs);
+      // Queue first: the score survives even if the page closes mid-request
+      const id = `${Date.now()}-${Math.random()}`;
+      saveQueue([...loadQueue(), { id, mode, payload }].slice(-MAX_QUEUED));
+      const rejected = await this.flush();
+      if (rejected.has(id)) throw new Error(`Score submission failed: ${rejected.get(id)}`);
+      if (loadQueue().some((entry) => entry.id === id)) {
+        this.error = "No connection. Your score will be posted when you're back online.";
+        return;
       }
-
-      const { error: insertError } = await this.client.from(table).insert(payload);
-
-      if (insertError) {
-        throw new Error(`Score submission failed: ${insertError.message}`, {
-          cause: insertError,
-        });
-      }
-
-      this.rows = await this.fetchLeaderboard(mode);
-      const me = this.rows.find((r) => r.is_me);
-      this.rank = me ? me.rank : null;
-      this.error = null;
+      await this.load(mode);
     } catch (err) {
-      console.error("Leaderboard submit error:", err);
-      const message = err instanceof Error ? err.message : String(err);
-      this.error = message || "Couldn't reach leaderboard";
+      console.warn("Leaderboard submit error:", err);
+      this.error = err instanceof Error ? err.message : String(err);
     } finally {
       this.loading = false;
     }
   }
 
+  /**
+   * Send every queued score. Stops at the first connection problem and leaves
+   * the rest queued. Returns the entries the server refused, id -> reason.
+   */
+  async flush() {
+    if (!this.isConfigured() || !this.profileManager.profile.public) return new Map();
+    const send = () => this.sendQueue();
+    // Two open tabs must not post the same score twice
+    return navigator.locks ? navigator.locks.request("shuffall-scores", send) : send();
+  }
+
+  async sendQueue() {
+    const rejected = new Map();
+    for (const { id, mode, payload } of loadQueue()) {
+      let response;
+      try {
+        response = await this.request(tableForMode(mode), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+          body: JSON.stringify(payload),
+        });
+      } catch {
+        break;
+      }
+      // Overloaded or paused: worth another try later
+      if (response.status >= 500 || response.status === 429 || response.status === 408) break;
+      if (!response.ok) rejected.set(id, await errorMessage(response));
+      saveQueue(loadQueue().filter((entry) => entry.id !== id));
+    }
+    return rejected;
+  }
 }
 
-const TIME_TRIAL_SECONDS = 120;
+function loadQueue() {
+  try {
+    const queue = JSON.parse(localStorage.getItem(QUEUE_KEY));
+    return Array.isArray(queue) ? queue : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveQueue(queue) {
+  try {
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+  } catch (err) {
+    console.warn("Could not store pending scores:", err);
+  }
+}
+
+async function errorMessage(response) {
+  const body = await response.json().catch(() => null);
+  return body?.message || `error ${response.status}`;
+}
 
 function tableForMode(mode) {
   return mode === "time_attack" ? "timetrial_leaderboard" : "endless_leaderboard";
