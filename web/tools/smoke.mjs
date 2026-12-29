@@ -442,7 +442,7 @@ const scenarios = {
   "leaderboard: scores earned offline are sent later, once": [PHONE, async (p) => {
     await p.eval(`import("/web/src/config.js").then(({ SUPABASE_CONFIG }) => {
       Object.assign(SUPABASE_CONFIG, { url: "http://leaderboard.test", anonKey: "k" });
-      window.net = "down"; window.posts = [];
+      window.net = "down"; window.posts = []; window.ids = [];
       const real = window.fetch;
       window.fetch = async (url, options = {}) => {
         if (!String(url).startsWith("http://leaderboard.test")) return real(url, options);
@@ -453,22 +453,32 @@ const scenarios = {
           return Response.json(url.includes("season=eq.1") ? [{ player_name: "Old Champ", score: 99, client_id: "x" }] : []);
         }
         const body = JSON.parse(options.body);
-        if (body.score === 13) return Response.json({ message: "refused" }, { status: 400 });
-        posts.push([String(url).split("/").pop(), body.score, body.season ?? null]);
+        if (body.p_words?.[0][0] === "bad") return Response.json({ message: "refused" }, { status: 400 });
+        posts.push([String(url).split("/").pop(), body.p_mode ?? body.score, body.p_season ?? body.season, body.p_words ?? null]);
+        if (window.loseAnswer) { window.loseAnswer = false; ids.push(body.p_id); throw new TypeError("connection lost"); }
+        ids.push(body.p_id);
         return new Response(null, { status: 201 });
       };
       shuffall.profileManager.setPlayerName("tester");
     })`);
     const pending = () => p.eval(`JSON.parse(localStorage.getItem("shuffall_pending_scores") || "[]").length`);
-    await p.eval(`shuffall.leaderboard.submitAndRefresh(10, "cat", "endless")`);
-    assert((await p.eval("shuffall.leaderboard.error")).includes("back online"), "should explain the delay");
-    await p.eval(`net = "paused"; shuffall.leaderboard.submitAndRefresh(11, "dog", "time_attack", 120000)`);
-    assert((await pending()) === 2, "both scores should wait");
+    await p.eval(`shuffall.leaderboard.submitAndRefresh([{ word: "cat", points: 10, multipliers: [2] }], "endless", 60000)`);
+    assert((await p.eval("shuffall.leaderboard.error")).includes("will be posted"), "should explain the delay");
+    await p.eval(`net = "paused"; shuffall.leaderboard.submitAndRefresh([{ word: "dog", points: 5 }], "time_attack", 120000)`);
+    // A score left over from the previous version of the game
+    await p.eval(`(() => { const k = "shuffall_pending_scores", q = JSON.parse(localStorage.getItem(k)); q.push({ id: "old", mode: "endless", payload: { player_name: "t", score: 7, season: 2 } }); localStorage.setItem(k, JSON.stringify(q)); })()`);
+    assert((await pending()) === 3, "all scores should wait");
     await p.eval(`net = "up"; window.dispatchEvent(new Event("online")); shuffall.leaderboard.flush().then(() => 0)`);
     assert((await pending()) === 0, "queue should be empty");
-    assert((await p.eval("JSON.stringify(posts)")) === '[["endless_leaderboard",10,2],["timetrial_leaderboard",11,null]]', `posted ${await p.eval("JSON.stringify(posts)")}`);
-    await p.eval(`shuffall.leaderboard.submitAndRefresh(13, "bad", "endless")`);
+    assert((await p.eval("JSON.stringify(posts)")) === '[["submit_score","endless",2,[["cat",2]]],["submit_score","time_attack",0,[["dog"]]],["endless_leaderboard",7,2,null]]', `posted ${await p.eval("JSON.stringify(posts)")}`);
+    await p.eval(`shuffall.leaderboard.submitAndRefresh([{ word: "bad", points: 6 }], "endless")`);
     assert((await p.eval("shuffall.leaderboard.error")).includes("refused") && (await pending()) === 0, "refused scores must not be retried");
+    // The server got it but the answer was lost: the resend carries the same id
+    await p.eval(`ids.length = 0; loseAnswer = true; shuffall.leaderboard.submitAndRefresh([{ word: "cow", points: 8 }], "endless")`);
+    await p.eval(`shuffall.leaderboard.flush().then(() => 0)`);
+    assert(await p.eval(`ids.length === 2 && ids[0] === ids[1] && /^[0-9a-f-]{36}$/.test(ids[0])`), "a resend must keep its id");
+    await p.eval(`posts.length = 0; shuffall.leaderboard.submitAndRefresh([], "endless")`);
+    assert((await p.eval("posts.length")) === 0 && (await p.eval("shuffall.leaderboard.error")).includes("Score a word"), "an empty game is not posted");
 
     const board = () => p.eval(`document.getElementById("leaderboard-body").textContent + document.getElementById("leaderboard-status").textContent`);
     await p.eval(`shuffall.handleOpenLeaderboard("endless")`);

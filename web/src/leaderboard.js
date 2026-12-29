@@ -2,15 +2,21 @@
  * Leaderboard client: talks to Supabase's REST API directly.
  *
  * Scores go through a queue in localStorage, so one earned offline is sent
- * once the connection is back.
+ * once the connection is back. The game sends the words it was made of, and
+ * submit_score() in the database works out the score (supabase/002_*.sql).
  */
 
 import { ENDLESS_SEASON, LEADERBOARD_LIMIT, SUPABASE_CONFIG } from "./config.js";
+import { generateUUID } from "./profile.js";
 
 const QUEUE_KEY = "shuffall_pending_scores";
 const MAX_QUEUED = 50;
 const TIMEOUT_MS = 15000;
-const TIME_TRIAL_SECONDS = 120;
+
+/** The word list as the server expects it: [["cat"], ["quiz", 2, 3], ...] */
+export function postedWords(wordLog) {
+  return wordLog.map(({ word, multipliers = [] }) => [word, ...multipliers]);
+}
 
 export class LeaderboardClient {
   constructor(profileManager) {
@@ -87,7 +93,7 @@ export class LeaderboardClient {
     }
   }
 
-  async submitAndRefresh(score, rarestWord, mode = this.mode, durationMs = 120000) {
+  async submitAndRefresh(wordLog, mode = this.mode, durationMs = 120000) {
     this.mode = mode;
     this.rank = null;
     const profile = this.profileManager.profile;
@@ -100,28 +106,33 @@ export class LeaderboardClient {
       return;
     }
 
-    const payload = {
-      player_name: profile.player_name || "Unknown",
-      score: Math.round(score * 100) / 100,
-      rarest_word_found: rarestWord || "-",
-      client_id: profile.client_id,
-    };
-    if (mode === "endless") payload.season = ENDLESS_SEASON;
-    if (mode === "time_attack") {
-      payload.trial_seconds = TIME_TRIAL_SECONDS;
-      payload.duration_ms = Math.round(durationMs);
+    if (!wordLog.length) {
+      this.error = "Score a word to join the leaderboard.";
+      return;
     }
+
+    const id = generateUUID(); // lets the server spot a score it already has
+    const game = {
+      p_id: id,
+      p_client_id: profile.client_id,
+      p_player_name: profile.player_name || "Unknown",
+      p_mode: mode,
+      p_season: mode === "endless" ? ENDLESS_SEASON : 0,
+      p_duration_ms: Math.round(durationMs),
+      p_words: postedWords(wordLog),
+    };
 
     this.loading = true;
     this.error = null;
     try {
       // Queue first: the score survives even if the page closes mid-request
-      const id = `${Date.now()}-${Math.random()}`;
-      saveQueue([...loadQueue(), { id, mode, payload }].slice(-MAX_QUEUED));
+      saveQueue([...loadQueue(), { id, game }].slice(-MAX_QUEUED));
       const rejected = await this.flush();
       if (rejected.has(id)) throw new Error(`Score submission failed: ${rejected.get(id)}`);
       if (loadQueue().some((entry) => entry.id === id)) {
-        this.error = "No connection. Your score will be posted when you're back online.";
+        this.error = navigator.onLine === false
+          ? "No connection. Your score will be posted when you're back online."
+          : "Couldn't reach the leaderboard. Your score is saved and will be posted later.";
         return;
       }
       await this.load(mode);
@@ -146,19 +157,21 @@ export class LeaderboardClient {
 
   async sendQueue() {
     const rejected = new Map();
-    for (const { id, mode, payload } of loadQueue()) {
+    for (const { id, game, mode, payload } of loadQueue()) {
+      // Scores saved by an older version have a payload and no word list
+      const path = game ? "rpc/submit_score" : tableForMode(mode);
       let response;
       try {
-        response = await this.request(tableForMode(mode), {
+        response = await this.request(path, {
           method: "POST",
           headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(game || payload),
         });
       } catch {
         break;
       }
-      // Overloaded or paused: worth another try later
-      if (response.status >= 500 || response.status === 429 || response.status === 408) break;
+      // Overloaded, paused or not set up yet: worth another try later
+      if (response.status >= 500 || [404, 408, 429].includes(response.status)) break;
       if (!response.ok) rejected.set(id, await errorMessage(response));
       saveQueue(loadQueue().filter((entry) => entry.id !== id));
     }

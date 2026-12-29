@@ -8,20 +8,27 @@ import { FX_LEVELS } from "./effects.js";
 const STORAGE_KEY = "letter_rise_profile";
 const THEMES = new Set(["default", "gruvbox-dark", "gruvbox-light"]);
 
-const BLOCKED_WORDS = ["fuck", "shit", "bitch", "cunt", "nigger", "faggot"];
+// Also checked by the server: run tools/generate_score_sql.mjs after a change.
+// Names are compared without spaces and symbols, so keep out short words that
+// turn up inside harmless names.
+export const BLOCKED_NAMES = [
+  "fuck", "shit", "bitch", "cunt", "nigger", "nigga", "faggot", "retard", "rapist", "whore",
+  "nazi", "hitler", "kike", "tranny", "pussy", "penis", "vagina", "wanker", "dildo", "porn",
+];
+const LOOKALIKES = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", "@": "a", $: "s", "!": "i" };
 
 /**
  * Clean and validate display name.
  */
 export function cleanName(name) {
   if (!name || typeof name !== "string") return "";
-  const cleaned = name.trim().replace(/\s+/g, " ").slice(0, 16);
+  const cleaned = name.replace(/[\p{Cc}\s]+/gu, " ").trim().slice(0, 16).trim();
   if (!cleaned) return "";
-  const lower = cleaned.toLowerCase();
-  for (const blocked of BLOCKED_WORDS) {
-    if (lower.includes(blocked)) return "";
-  }
-  return cleaned;
+  const plain = cleaned
+    .toLowerCase()
+    .replace(/[013457@$!]/g, (c) => LOOKALIKES[c])
+    .replace(/[^a-z]/g, "");
+  return BLOCKED_NAMES.some((blocked) => plain.includes(blocked)) ? "" : cleaned;
 }
 
 export function generateUUID() {

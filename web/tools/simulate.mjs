@@ -20,7 +20,7 @@ const TICK_MS = 50;
 const CAP_MIN = 30;
 
 // think/move/confirm in ms; notice: share of possible words the player spots
-const SKILLS = {
+export const SKILLS = {
   weak: { think: 3200, move: 1500, confirm: 700, maxTier: 1, maxLen: 4, notice: 0.02 },
   average: { think: 2000, move: 1050, confirm: 500, maxTier: 2, maxLen: 5, notice: 0.05 },
   strong: { think: 1100, move: 700, confirm: 350, maxTier: 4, maxLen: 7, notice: 0.15 },
@@ -33,8 +33,11 @@ const RULES = {
   "Season 2": { ...base, pacing },
 };
 
-function playGame(rules, skill, vocabulary) {
-  const board = new Board(0);
+export const vocabularyFor = (skill) =>
+  [...WORD_TIERS].filter(([w, t]) => t <= skill.maxTier && w.length <= skill.maxLen).map(([w]) => w);
+
+export function playGame(rules, skill, vocabulary, mode = "endless") {
+  const board = new Board(0, mode);
   board.mode_config = rules;
   let now = 0;
   const run = (ms) => {
@@ -91,15 +94,19 @@ function playGame(rules, skill, vocabulary) {
     const idx = board.rows.indexOf(row);
     if (idx !== -1) board.try_clear_segment(idx, start, start + best.length - 1, now);
   }
-  return { minutes: now / 60000, words: board.words_made, score: board.score };
+  const minutes = board.active_elapsed_ms(now) / 60000;
+  return { board, minutes, words: board.words_made, score: board.score };
 }
 
 async function worker() {
   await loadWords(JSON.parse(fs.readFileSync(new URL("../assets/words.json", import.meta.url))));
   const { rules, skill, games } = workerData;
   const s = SKILLS[skill];
-  const vocabulary = [...WORD_TIERS].filter(([w, t]) => t <= s.maxTier && w.length <= s.maxLen).map(([w]) => w);
-  const results = Array.from({ length: games }, () => playGame(RULES[rules], s, vocabulary));
+  const vocabulary = vocabularyFor(s);
+  const results = Array.from({ length: games }, () => {
+    const { minutes, score } = playGame(RULES[rules], s, vocabulary);
+    return { minutes, score };
+  });
   parentPort.postMessage({ rules, skill, results });
 }
 
@@ -131,4 +138,5 @@ async function main() {
   console.table(Object.fromEntries(Object.keys(RULES).map((r) => [r, scoreTable[r]])), Object.keys(SKILLS));
 }
 
-await (isMainThread ? main() : worker());
+if (!isMainThread) await worker();
+else if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

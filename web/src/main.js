@@ -534,8 +534,7 @@ class GameApp {
     this.showResults(null, "Submitting score...");
     this.leaderboard
       .submitAndRefresh(
-        board.score,
-        board.rarest_word_found,
+        board.word_log,
         board.mode,
         board.active_elapsed_ms(performance.now())
       )

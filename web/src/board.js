@@ -124,7 +124,7 @@ export class Board {
     this.sound_events = [];
     this.events = []; // cosmetic: consumed by effects.js
     this.words_made = 0;
-    this.word_log = []; // { word, points } in playing order
+    this.word_log = []; // { word, points, multipliers } in playing order
     this.best_word = null; // { word, points }
     this.longest_word = "";
     this.score = 0;
@@ -469,7 +469,7 @@ export class Board {
 
       const row_index = this.rows.indexOf(row);
       this.words_made += 1;
-      this.word_log.push({ word, points });
+      this.word_log.push({ word, points, multipliers: multiplier_values });
       if (!this.best_word || points > this.best_word.points) this.best_word = { word, points };
       if (word.length > this.longest_word.length) this.longest_word = word;
       this.score_popups.push(

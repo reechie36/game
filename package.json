@@ -8,9 +8,19 @@
     "build": "node web/tools/generate_env.mjs && node web/tools/build.mjs",
     "preview": "ROOT=dist node web/tools/dev_server.mjs",
     "test": "node web/tools/test_parity.mjs",
+    "test:scores": "node web/tools/test_score_sql.mjs",
     "smoke": "node web/tools/smoke.mjs",
     "start": "node web/tools/dev_server.mjs"
   },
-  "keywords": ["game", "word-game", "canvas", "web-audio", "pygame"],
-  "license": "MIT"
+  "keywords": [
+    "game",
+    "word-game",
+    "canvas",
+    "web-audio",
+    "pygame"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4"
+  }
 }
