@@ -70,6 +70,7 @@
         <div class="btn-group">
           <button id="btn-menu-play" class="menu-btn primary">PLAY</button>
           <button id="btn-menu-howto" class="menu-btn">HOW TO PLAY</button>
+          <button id="btn-menu-wordbook" class="menu-btn">WORD BOOK</button>
           <button id="btn-menu-leaderboard" class="menu-btn">LEADERBOARD</button>
           <button id="btn-menu-settings" class="menu-btn">SETTINGS</button>
           <button id="btn-menu-install" class="menu-btn" hidden>INSTALL APP</button>
@@ -112,6 +113,34 @@
           <li>New rows push up from below. Don't stay above the <strong>red line</strong> for 10 seconds!</li>
         </ol>
         <button id="btn-howto-ok" class="menu-btn primary">GOT IT</button>
+      </div>
+    </div>
+
+    <!-- Word Book Overlay -->
+    <div id="wordbook-overlay" class="overlay hidden">
+      <div class="menu-letter-rain" aria-hidden="true"></div>
+      <div class="overlay-panel wordbook-panel">
+        <h2 class="title-large">WORD BOOK</h2>
+        <p id="wordbook-total" class="wordbook-total"></p>
+        <div id="wordbook-tabs" class="wordbook-tabs"></div>
+        <div class="wordbook-tools">
+          <input id="wordbook-search" class="input-field" type="search" placeholder="Search" maxlength="7"
+            autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search found words" />
+          <select id="wordbook-sort" class="theme-select" aria-label="Sort words">
+            <option value="newest">Newest</option>
+            <option value="az">A to Z</option>
+            <option value="best">Best score</option>
+          </select>
+        </div>
+        <div id="wordbook-body" class="wordbook-body"></div>
+        <button id="btn-wordbook-back" class="menu-btn primary">BACK</button>
+        <div class="wordbook-backup">
+          <button id="btn-wordbook-export" type="button">Export</button>
+          <button id="btn-wordbook-import" type="button">Import</button>
+          <input id="wordbook-file" type="file" accept=".json,application/json" hidden />
+        </div>
+        <p class="wordbook-empty">Saved on this device. Export a copy to keep it safe or move it.</p>
+        <p id="wordbook-status" class="wordbook-empty" role="status"></p>
       </div>
     </div>
 

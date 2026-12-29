@@ -17,6 +17,7 @@ export class UIManager {
     this.onSeasonToggle = options.onSeasonToggle || (() => {});
     this.onSettings = options.onSettings || (() => {});
     this.onHowto = options.onHowto || (() => {});
+    this.onWordBook = options.onWordBook || (() => {});
     this.onHowtoDone = options.onHowtoDone || (() => {});
     this.onEditName = options.onEditName || (() => {});
     this.onConfirm = options.onConfirm || (() => {});
@@ -54,6 +55,9 @@ export class UIManager {
     this.hudScore = document.getElementById("hud-score");
     this.hudTime = document.getElementById("hud-time");
     this.howtoOverlay = document.getElementById("howto-overlay");
+    this.wordbookOverlay = document.getElementById("wordbook-overlay");
+    this.btnMenuWordbook = document.getElementById("btn-menu-wordbook");
+    this.btnWordbookBack = document.getElementById("btn-wordbook-back");
     this.btnMenuHowto = document.getElementById("btn-menu-howto");
     this.btnHowtoOk = document.getElementById("btn-howto-ok");
     this.nameHint = document.getElementById("name-hint");
@@ -148,6 +152,8 @@ export class UIManager {
     this.btnSettingsEditName.addEventListener("click", () => {
       this.onEditName();
     });
+    this.btnMenuWordbook.addEventListener("click", () => this.onWordBook());
+    this.btnWordbookBack.addEventListener("click", () => this.onMenu());
     this.btnMenuHowto.addEventListener("click", () => this.onHowto());
     this.btnHowtoOk.addEventListener("click", () => this.onHowtoDone());
     this.btnConfirm.addEventListener("click", () => this.onConfirm());
@@ -193,6 +199,7 @@ export class UIManager {
       this.menuOverlay,
       this.modeOverlay,
       this.howtoOverlay,
+      this.wordbookOverlay,
       this.nameOverlay,
       this.settingsOverlay,
       this.leaderboardOverlay,
@@ -210,6 +217,10 @@ export class UIManager {
         break;
       case "mode_picker":
         this.modeOverlay?.classList.remove("hidden");
+        break;
+      case "wordbook":
+        this.wordbookOverlay?.classList.remove("hidden");
+        this.wordbookOverlay.scrollTop = 0;
         break;
       case "howto":
         this.howtoOverlay?.classList.remove("hidden");

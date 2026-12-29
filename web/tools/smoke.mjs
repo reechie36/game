@@ -492,6 +492,73 @@ const scenarios = {
     assert(bests === '[{"endless":0,"time_attack":50},{"1":763},"tester"]', `season change broke the profile: ${bests}`);
   }],
 
+  "word book: collect, browse, hints, sets, backup": [PHONE, async (p) => {
+    const text = (id) => p.eval(`document.getElementById("${id}").textContent`);
+    const score = async (word) => {
+      const made = await p.eval("shuffall.board.words_made");
+      await p.eval(`import("/web/src/board.js").then(({ Row }) => {
+        const row = new Row();
+        [..."${word}"].forEach((l, i) => { row.cells[i] = l; });
+        shuffall.board.rows = [row];
+        shuffall.board.try_clear_segment(0, 0, ${word.length - 1}, performance.now());
+      })`);
+      await retry(() => p.eval(`shuffall.board.words_made === ${made + 1}`), `scoring ${word}`, 3000);
+      return p.eval("shuffall.board.score_popups.at(-1).note");
+    };
+    await p.click("btn-menu-wordbook");
+    assert((await p.state()) === "wordbook" && (await text("wordbook-total")) === "0 words found", "empty book");
+    assert((await text("wordbook-body")).includes("None yet"), "empty page should say so");
+
+    await p.play();
+    assert((await score("cat")) === "FIRST COMMON WORD!", "first of a rarity");
+    await sleep(150);
+    await p.shot("wordbook-first");
+    assert((await score("dog")) === "NEW WORD", "new word");
+    assert((await score("dog")) === "", "a repeat is not new");
+    for (const word of ["qi", "kayak", "quiz"]) await score(word);
+
+    await p.eval(`shuffall.switchState("menu")`);
+    await p.click("btn-menu-wordbook");
+    assert((await text("wordbook-total")) === "5 words found", await text("wordbook-total"));
+    assert(/DOGbest 5 · 2x/.test(await text("wordbook-body")), "repeats should be counted");
+    assert((await text("wordbook-body")).includes("Almost there"), "hints expected");
+    await p.shot("wordbook-tier");
+    const wide = await p.eval(`[...document.querySelectorAll(".wordbook-panel, .wordbook-panel *")].some((e) => e.getBoundingClientRect().right > innerWidth + 1)`);
+    assert(!wide, "word book is wider than the phone");
+    // Hints never give the answer away
+    assert(await p.eval(`[1,2,3,4,5,6,7,8].every((t) => shuffall.wordBook.hints(t).every((h) => !shuffall.wordBook.words.has(h.word)))`), "hinted at a found word");
+
+    await p.eval(`[...document.querySelectorAll(".wordbook-tab")].find((t) => t.textContent.startsWith("Q without U")).click()`);
+    assert((await text("wordbook-body")).includes("1 of 20"), "set progress");
+    await p.shot("wordbook-set");
+    await p.eval(`(() => { const s = document.getElementById("wordbook-search"); s.value = "Q"; s.dispatchEvent(new Event("input")); })()`);
+    assert((await text("wordbook-body")).startsWith('2 found with "Q"'), "search");
+
+    const result = await p.eval(`(() => {
+      const book = shuffall.wordBook, file = book.serialize();
+      const again = book.importFrom(file), times = book.words.get("dog").times;
+      const added = book.importFrom(JSON.stringify({ v: 1, words: { zebra: [1, 16], notaword: [1, 1], cow: ["<b>", 2] } }));
+      let refused = false;
+      try { book.importFrom('{"hello":1}'); } catch { refused = true; }
+      book.load();
+      return JSON.stringify([again, times, added, refused, book.size]);
+    })()`);
+    assert(result === "[0,2,1,true,6]", `backup: ${result}`);
+
+    // A big collection must not slow down scoring or opening the book
+    const ms = JSON.parse(await p.eval(`import("/web/src/data.js").then(({ WORD_TIERS }) => {
+      const book = shuffall.wordBook;
+      [...WORD_TIERS.keys()].filter((w, i) => i % 4 === 0).forEach((w) => book.words.set(w, { times: 1, best: 5 }));
+      const t0 = performance.now(); book.record("zoo", 12);
+      const t1 = performance.now(); shuffall.wordBookView.open();
+      return JSON.stringify([t1 - t0, performance.now() - t1]);
+    })`));
+    console.log(`    9,500 words: record ${ms[0].toFixed(0)} ms, open ${ms[1].toFixed(0)} ms`);
+    await p.cdp.send("Page.reload");
+    await sleep(300);
+    await retry(() => p.eval("Boolean(window.shuffall) && shuffall.wordBook.words.has('zebra')"), "book to survive a reload");
+  }],
+
   "effects: off means still, skip works": [PHONE, async (p) => {
     await p.eval(`shuffall.handleOpenSettings()`);
     await p.shot("fx-settings");

@@ -107,6 +107,7 @@ export class ScorePopup {
     this.y = y;
     this.created_at = created_at;
     this.multiplier_values = multiplier_values;
+    this.note = ""; // extra line, set by the Word Book
   }
 }
 
@@ -469,7 +470,6 @@ export class Board {
       this.words_made += 1;
       if (!this.best_word || points > this.best_word.points) this.best_word = { word, points };
       if (word.length > this.longest_word.length) this.longest_word = word;
-      this.events.push({ type: "score", row_index, start, end, tier, bingo });
       this.score_popups.push(
         new ScorePopup(
           base_points,
@@ -483,6 +483,8 @@ export class Board {
           multiplier_values
         )
       );
+      const popup = this.score_popups[this.score_popups.length - 1];
+      this.events.push({ type: "score", row_index, start, end, tier, bingo, word, points, popup });
 
       for (let col = start; col <= end; col++) {
         row.cells[col] = null;

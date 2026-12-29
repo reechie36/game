@@ -730,6 +730,9 @@ export class Renderer {
       if (popup !== latest) continue;
       const tierPunch = animated ? 0.6 + 0.4 * easeOutBack(age / 220) : 1;
       this.drawLabel(tierName(popup.tier), width / 2, tierY, 28 + popup.tier * 2, tierColor(popup.tier), alpha, tierPunch, colors);
+      if (popup.note) {
+        this.drawLabel(popup.note, width / 2, tierY - 30, 18, colors.TEXT_COLOR, alpha, tierPunch, colors);
+      }
       if (popup.bingo) {
         this.drawLabel("BINGO!", width / 2, tierY + 48, 50, colors.SCORE_POPUP_COLOR, alpha, tierPunch, colors);
       } else if (this.fx.streak > 1) {

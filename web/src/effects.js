@@ -134,7 +134,7 @@ export class Effects {
     board.events.length = 0;
   }
 
-  onScore({ row_index, start, end, tier, bingo }, board, now) {
+  onScore({ row_index, start, end, tier, bingo, firstOfTier }, board, now) {
     const at = board.active_elapsed_ms(now);
     this.streak = at - this.lastScoreAt < STREAK_WINDOW_MS ? this.streak + 1 : 1;
     this.lastScoreAt = at;
@@ -151,9 +151,9 @@ export class Effects {
     const midY = board.row_top_y(row_index) + CELL / 2;
     if (tier >= 3 || bingo) this.ring(midX, midY, color, 90 + tier * 22);
     if (bingo) {
-      this.confetti(board.layout.width);
       this.shake(9);
     }
+    if (bingo || firstOfTier) this.confetti(board.layout.width);
   }
 
   onInvalid({ row, start, end }) {

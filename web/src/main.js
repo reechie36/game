@@ -12,8 +12,10 @@ import { LeaderboardClient } from "./leaderboard.js";
 import { MenuBackground } from "./menu_background.js";
 import { setupPwa } from "./pwa.js";
 import { ProfileManager } from "./profile.js";
-import { ENDLESS_SEASON, GAME_MODES } from "./config.js";
+import { ENDLESS_SEASON, GAME_MODES, TIER_NAMES } from "./config.js";
 import { Renderer } from "./render.js";
+import { WordBook } from "./wordbook.js";
+import { WordBookView } from "./wordbook_view.js";
 import { UIManager } from "./ui.js";
 
 // Vibration patterns in ms, by sound event
@@ -48,6 +50,8 @@ class GameApp {
       profile.music_volume
     );
 
+    this.wordBook = new WordBook();
+    this.wordBookView = new WordBookView(this.wordBook);
     this.leaderboard = new LeaderboardClient(this.profileManager);
     this.effects = new Effects(document.getElementById("app-container"));
     this.effects.setLevel(profile.effects);
@@ -61,7 +65,7 @@ class GameApp {
       isActive: () => this.state === "playing",
     });
 
-    this.state = "menu"; // "menu" | "mode_picker" | "howto" | "name_entry" | "settings" | "leaderboard" | "countdown" | "playing" | "paused" | "ending" | "game_over"
+    this.state = "menu"; // "menu" | "mode_picker" | "howto" | "wordbook" | "name_entry" | "settings" | "leaderboard" | "countdown" | "playing" | "paused" | "ending" | "game_over"
     this.nameReturnState = "menu"; // "menu" | "settings" | "game_over"
     this.playAfterHowto = false;
     this.settingsReturnState = "menu";
@@ -81,6 +85,7 @@ class GameApp {
       onSeasonToggle: () => this.handleSeasonToggle(),
       onSettings: () => this.handleOpenSettings(),
       onHowto: () => this.openHowto(false),
+      onWordBook: () => this.openWordBook(),
       onHowtoDone: () => this.closeHowto(),
       onEditName: () => this.handleEditName(),
       onConfirm: () => this.inputHandler.confirmCurrentSegment(),
@@ -186,6 +191,8 @@ class GameApp {
       } else if (e.key === "Escape") {
         if (this.state === "leaderboard") {
           this.switchState("menu");
+        } else if (this.state === "wordbook") {
+          this.switchState("menu");
         } else if (this.state === "settings") {
           this.handleSettingsBack();
         } else if (this.state === "howto") {
@@ -247,6 +254,22 @@ class GameApp {
       this.startNewGame(mode);
     } else {
       this.openHowto(true);
+    }
+  }
+
+  openWordBook() {
+    this.wordBookView.open();
+    this.switchState("wordbook");
+  }
+
+  /** Add scored words to the Word Book and flag the ones worth celebrating. */
+  collectWords() {
+    for (const event of this.board.events) {
+      if (event.type !== "score") continue;
+      const { isNew, firstOfTier } = this.wordBook.record(event.word, event.points);
+      event.firstOfTier = firstOfTier;
+      if (firstOfTier) event.popup.note = `FIRST ${TIER_NAMES[event.tier].toUpperCase()} WORD!`;
+      else if (isNew) event.popup.note = "NEW WORD";
     }
   }
 
@@ -537,6 +560,7 @@ class GameApp {
         this.board.update(dt, now);
       }
 
+      this.collectWords();
       this.effects.consume(this.board, now);
       if (this.board.sound_events.length > 0) {
         for (const evt of this.board.sound_events) {
