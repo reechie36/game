@@ -2,11 +2,10 @@
  * Pointer (mouse & touch) and keyboard input handler for Shuffall.
  */
 
-import { BOARD_BOTTOM_Y, CELL, ROW_LEN } from "./config.js";
+import { CELL, ROW_LEN } from "./config.js";
 import { FallingLetter, MultiplierToken } from "./board.js";
 
 // All in CSS pixels, so they feel the same at any board scale.
-const TOUCH_LIFT = 48; // how far a dragged letter floats above the finger
 const TOUCH_SLOP = 8; // movement below this is a tap, not a drag
 const MOUSE_SLOP = 3;
 const MIN_TOUCH_TARGET = 48;
@@ -74,8 +73,6 @@ export class InputHandler {
       x: (e.clientX - rect.left) / scale,
       y: (e.clientY - rect.top) / scale,
       scale,
-      // Lowest board y a finger can comfortably reach on this screen.
-      reachY: (window.innerHeight - 16 - rect.top) / scale,
     };
   }
 
@@ -336,12 +333,7 @@ export class InputHandler {
     drag.moved = true;
 
     const at = this.locate(e);
-    let y = at.y;
-    if (drag.touch) {
-      drag.lift = Math.max(drag.lift || 0, Math.min(1, (travelled - slop) / 24));
-      y = liftedY(at.y, (TOUCH_LIFT * drag.lift) / at.scale, at.reachY);
-    }
-    [this.dragging.x, this.dragging.y] = this.clampPos(at.x, y);
+    [this.dragging.x, this.dragging.y] = this.clampPos(at.x, at.y);
   }
 
   handlePointerMove(e) {
@@ -390,17 +382,4 @@ export class InputHandler {
     e.preventDefault();
     this.confirmCurrentSegment();
   }
-}
-
-/**
- * Lift a dragged letter above the finger. Where the screen ends just below the
- * board, the lift shrinks near the edge so the bottom row stays reachable.
- */
-export function liftedY(y, lift, reachY) {
-  const bottomRow = BOARD_BOTTOM_Y - CELL / 2;
-  if (reachY - lift >= bottomRow) return y - lift;
-  const from = reachY - 2 * lift;
-  if (y <= from || lift <= 0) return y - lift;
-  const t = Math.min(1, (y - from) / (reachY - from));
-  return from - lift + t * (bottomRow - (from - lift));
 }

@@ -217,7 +217,7 @@ const scenarios = {
     assert((await p.state()) === "playing", "how-to-play should show only once");
   }],
 
-  "touch: drag, lift, select and confirm button": [PHONE, async (p) => {
+  "touch: drag, select and confirm button": [PHONE, async (p) => {
     await p.play();
     await p.fill(0, "ca");
     await p.spawn("t", 300, 200);
@@ -225,12 +225,12 @@ const scenarios = {
     const to = await p.cell(0, 2);
     await p.touch("touchStart", [from]);
     await p.touch("touchMove", [[from[0], from[1] + 60]]);
-    const above = await p.eval(`(() => {
+    const offset = await p.eval(`(() => {
       const r = shuffall.canvas.getBoundingClientRect();
       return ${from[1] + 60} - (r.top + shuffall.inputHandler.dragging.y * r.width / shuffall.board.layout.width);
     })()`);
-    assert(Math.abs(above - 48) < 2, `letter should float 48px above the finger, got ${above}`);
-    await p.touch("touchMove", [[to[0] + 8, to[1] + 48 + 10]]);
+    assert(Math.abs(offset) < 2, `letter should stay under the finger, off by ${offset}px`);
+    await p.touch("touchMove", [[to[0] + 8, to[1] + 10]]);
     await p.shot("phone-drag");
     await p.touch("touchEnd", []);
     assert((await p.rowText(0)) === "cat....", `expected cat, got ${await p.rowText(0)}`);
@@ -279,7 +279,7 @@ const scenarios = {
     const to = await p.cell(0, 2);
     await p.touch("touchStart", [from]);
     await p.touch("touchMove", [[to[0], from[1] + 60]]);
-    await p.touch("touchMove", [[to[0], 372]]);
+    await p.touch("touchMove", [to]);
     await p.touch("touchEnd", []);
     assert((await p.rowText(0)) === "cat....", `bottom row unreachable: ${await p.rowText(0)}`);
     await p.spawn("e", 600, 120);
