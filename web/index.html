@@ -122,6 +122,11 @@
       <div class="overlay-panel wordbook-panel">
         <h2 class="title-large">WORD BOOK</h2>
         <p id="wordbook-total" class="wordbook-total"></p>
+        <details class="rarity-guide">
+          <summary>How does rarity work?</summary>
+          <p>The more seldom a word is used in English, the rarer it is. Words are ranked by use and split into eight groups. Your letter points are multiplied by the group's bonus.</p>
+          <ul id="rarity-guide"></ul>
+        </details>
         <div id="wordbook-tabs" class="wordbook-tabs"></div>
         <div class="wordbook-tools">
           <input id="wordbook-search" class="input-field" type="search" placeholder="Search" maxlength="7"
@@ -279,10 +284,21 @@
           <button id="btn-gameover-leaderboard" class="menu-btn">LEADERBOARD<span class="kbd-hint">&nbsp;(L)</span></button>
           <button id="btn-gameover-menu" class="menu-btn">MAIN MENU<span class="kbd-hint">&nbsp;(M)</span></button>
         </div>
+        <div id="results-words" class="wordbook-body results-words"></div>
       </div>
     </div>
 
   </div>
+
+  <dialog id="word-dialog" class="word-dialog" aria-labelledby="word-dialog-title">
+    <div class="word-dialog-box">
+      <h2 id="word-dialog-title"></h2>
+      <p id="word-dialog-rarity" class="word-dialog-rarity"></p>
+      <div id="word-dialog-body" class="word-dialog-body" aria-live="polite"></div>
+      <a id="word-dialog-source" target="_blank" rel="noopener">More on Wiktionary (CC BY-SA 4.0)</a>
+      <button id="btn-word-dialog-close" class="menu-btn primary" type="button">CLOSE</button>
+    </div>
+  </dialog>
 
   <script src="env.js"></script>
   <script type="module" src="src/main.js"></script>

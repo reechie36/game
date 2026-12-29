@@ -14,6 +14,7 @@ import { setupPwa } from "./pwa.js";
 import { ProfileManager } from "./profile.js";
 import { ENDLESS_SEASON, GAME_MODES, TIER_NAMES } from "./config.js";
 import { Renderer } from "./render.js";
+import { WordDialog } from "./word_dialog.js";
 import { WordBook } from "./wordbook.js";
 import { WordBookView } from "./wordbook_view.js";
 import { UIManager } from "./ui.js";
@@ -51,7 +52,8 @@ class GameApp {
     );
 
     this.wordBook = new WordBook();
-    this.wordBookView = new WordBookView(this.wordBook);
+    this.wordBookView = new WordBookView(this.wordBook, (word) => this.wordDialog.open(word));
+    this.wordDialog = new WordDialog();
     this.leaderboard = new LeaderboardClient(this.profileManager);
     this.effects = new Effects(document.getElementById("app-container"));
     this.effects.setLevel(profile.effects);
@@ -172,6 +174,8 @@ class GameApp {
 
     // Keyboard shortcuts
     window.addEventListener("keydown", (e) => {
+      // The pop-up handles its own keys (Escape closes it)
+      if (this.wordDialog.isOpen) return;
       if (this.state === "ending") {
         this.skipEnding();
         return;
@@ -507,6 +511,7 @@ class GameApp {
 
   showResults(rank, message) {
     this.state = "game_over";
+    this.wordBookView.renderResults(this.board);
     this.ui.showGameOver(this.board, {
       isNewBest: this.isNewBest,
       rank,

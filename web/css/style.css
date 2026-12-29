@@ -1046,7 +1046,7 @@ input {
   list-style: none;
 }
 
-.wordbook-words li,
+.word-card,
 .wordbook-hints li {
   display: flex;
   flex-direction: column;
@@ -1057,7 +1057,7 @@ input {
   background: var(--cell-empty);
 }
 
-.wordbook-words span,
+.word-card span,
 .wordbook-hints span {
   font-size: 11px;
   opacity: 0.75;
@@ -1091,4 +1091,131 @@ input {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.word-card {
+  width: 100%;
+  min-height: 48px;
+  border-width: 0 0 0 4px;
+  border-style: solid;
+  color: var(--text-color);
+  font-family: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.word-card:hover {
+  background: var(--btn-bg);
+}
+
+.results-words:not(:empty) {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--grid-line);
+}
+
+.rarity-guide {
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.rarity-guide summary {
+  padding: 10px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rarity-guide ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  list-style: none;
+  text-align: left;
+}
+
+.rarity-guide li {
+  padding: 4px 10px;
+  border-left: 4px solid var(--tier);
+  border-radius: 6px;
+  background: var(--cell-empty);
+}
+
+.guide-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.guide-examples button {
+  min-height: 36px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.word-dialog {
+  width: min(92vw, 420px);
+  max-height: 80vh;
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 2px solid var(--tier);
+  border-radius: 12px;
+  background: var(--bg-color);
+  color: var(--text-color);
+  touch-action: pan-y;
+}
+
+.word-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.word-dialog-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 20px;
+}
+
+.word-dialog-box h2 {
+  letter-spacing: 0.08em;
+}
+
+.word-dialog-rarity {
+  padding-left: 10px;
+  border-left: 4px solid var(--tier);
+  font-size: 14px;
+}
+
+.word-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.word-dialog-body h3 {
+  margin-top: 4px;
+  font-size: 15px;
+}
+
+.word-dialog-body em {
+  opacity: 0.7;
+}
+
+.word-dialog a {
+  color: inherit;
+  font-size: 12px;
+  opacity: 0.8;
 }

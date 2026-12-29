@@ -5,7 +5,7 @@
  * order words were found, which is what "newest first" relies on.
  */
 
-import { WORD_TIERS } from "./data.js";
+import { calculateWordScore, WORD_TIERS } from "./data.js";
 import { isSuggestable } from "./wordfilter.js";
 
 const STORAGE_KEY = "shuffall_word_book";
@@ -43,6 +43,47 @@ export const WORD_SETS = [
 ];
 
 const signature = (letters) => [...letters].sort().join("");
+let bySignature = null;
+
+/** Every word that uses exactly these letters, in any order. */
+export function wordsWithLetters(letters) {
+  if (!bySignature) {
+    bySignature = new Map();
+    for (const word of WORD_TIERS.keys()) {
+      const key = signature(word);
+      if (bySignature.has(key)) bySignature.get(key).push(word);
+      else bySignature.set(key, [word]);
+    }
+  }
+  return bySignature.get(signature(letters)) || [];
+}
+
+/**
+ * Rarer, better scoring words hidden in the ones just played: the same letters,
+ * or all but one of them. At most one per played word: [{ word, from, gain }].
+ */
+export function betterWords(played, limit = 3) {
+  const taken = new Set(played);
+  const found = [];
+  for (const from of taken) {
+    if (from.length < 3) continue;
+    const letterSets = [from, ...[...from].map((_, i) => from.slice(0, i) + from.slice(i + 1))];
+    let best = null;
+    for (const letters of letterSets) {
+      for (const word of wordsWithLetters(letters)) {
+        if (taken.has(word) || WORD_TIERS.get(word) <= WORD_TIERS.get(from)) continue;
+        const gain = calculateWordScore(word) - calculateWordScore(from);
+        if (gain <= 0 || (best && gain <= best.gain) || !isSuggestable(word)) continue;
+        best = { word, from, gain };
+      }
+    }
+    if (best) {
+      found.push(best);
+      taken.add(best.word);
+    }
+  }
+  return found.sort((a, b) => b.gain - a.gain).slice(0, limit);
+}
 
 function parse(text) {
   const words = new Map();
@@ -155,20 +196,12 @@ export class WordBook {
    * newest finds first: [{ word, from }].
    */
   hints(tier) {
-    if (!this.bySignature) {
-      this.bySignature = new Map();
-      for (const word of WORD_TIERS.keys()) {
-        const key = signature(word);
-        if (this.bySignature.has(key)) this.bySignature.get(key).push(word);
-        else this.bySignature.set(key, [word]);
-      }
-    }
     const hints = [];
     const seen = new Set();
     for (const from of [...this.words.keys()].reverse()) {
       if (from.length < 2) continue;
       for (const extra of "abcdefghijklmnopqrstuvwxyz") {
-        for (const word of this.bySignature.get(signature(from + extra)) || []) {
+        for (const word of wordsWithLetters(from + extra)) {
           if (WORD_TIERS.get(word) !== tier || this.words.has(word) || seen.has(word)) continue;
           if (!isSuggestable(word)) continue;
           seen.add(word);

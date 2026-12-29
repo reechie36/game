@@ -1,11 +1,21 @@
 /** Draws the Word Book screen. */
 
 import { TIER_MULTIPLIERS, TIER_NAMES } from "./config.js";
-import { formatScore, tierColor, WORD_TIERS } from "./data.js";
-import { WORD_SETS } from "./wordbook.js";
+import { calculateWordScore, formatScore, tierColor, WORD_TIERS } from "./data.js";
+import { betterWords, WORD_SETS } from "./wordbook.js";
 
 const TIERS = Object.keys(TIER_NAMES).map(Number);
 const MAX_SHOWN = 300;
+export const TIER_EXAMPLES = {
+  1: ["newly", "triple", "beta"],
+  2: ["bison", "dove", "trooper"],
+  3: ["trusty", "blatant", "nicest"],
+  4: ["salvo", "trestle", "biopic"],
+  5: ["dour", "bimodal", "hotdogs"],
+  6: ["blared", "tritone", "humors"],
+  7: ["doomy", "nereid", "hungers"],
+  8: ["biddies", "nemeses", "humbugs"],
+};
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -17,8 +27,10 @@ function el(tag, className, text) {
 const rgb = (color) => `rgb(${color.join(", ")})`;
 
 export class WordBookView {
-  constructor(book) {
+  /** @param onWord called with a word when it is tapped */
+  constructor(book, onWord) {
     this.book = book;
+    this.onWord = onWord;
     this.page = { tier: 1 }; // { tier } or { set }
     const id = (name) => document.getElementById(name);
     this.total = id("wordbook-total");
@@ -28,6 +40,9 @@ export class WordBookView {
     this.sort = id("wordbook-sort");
     this.status = id("wordbook-status");
     this.file = id("wordbook-file");
+
+    this.results = id("results-words");
+    this.renderGuide(id("rarity-guide"));
 
     this.search.addEventListener("input", () => this.renderBody());
     this.sort.addEventListener("change", () => this.renderBody());
@@ -140,6 +155,66 @@ export class WordBookView {
     return [track, el("p", "wordbook-goal", count >= goal ? `All ${goal} found` : `${count} of ${goal}`)];
   }
 
+  /** A tappable word with a line of detail underneath. */
+  wordItem(word, detail) {
+    const item = el("li");
+    const button = el("button", "word-card");
+    button.type = "button";
+    button.style.setProperty("--tier", rgb(tierColor(WORD_TIERS.get(word))));
+    button.append(el("strong", "", word.toUpperCase()), el("span", "", detail));
+    button.addEventListener("click", () => this.onWord(word));
+    item.append(button);
+    return item;
+  }
+
+  renderGuide(container) {
+    container.append(
+      ...TIERS.map((tier) => {
+        const row = el("li");
+        row.style.setProperty("--tier", rgb(tierColor(tier)));
+        const examples = el("span", "guide-examples");
+        TIER_EXAMPLES[tier].forEach((word) => {
+          const button = el("button", "", word);
+          button.type = "button";
+          button.addEventListener("click", () => this.onWord(word));
+          examples.append(button);
+        });
+        row.append(el("strong", "", `${TIER_NAMES[tier]} x${TIER_MULTIPLIERS[tier]}`), examples);
+        return row;
+      })
+    );
+  }
+
+  /** Words of the finished game, rarest first, and what they could have been. */
+  renderResults(board) {
+    if (this.resultsBoard === board) return;
+    this.resultsBoard = board;
+    const parts = [];
+    const better = betterWords(board.word_log.map(({ word }) => word));
+    if (better.length) {
+      const list = el("ul", "wordbook-words");
+      for (const { word, from } of better) {
+        const points = formatScore(calculateWordScore(word));
+        list.append(this.wordItem(word, `${points} points, from ${from.toUpperCase()}`));
+      }
+      parts.push(el("h3", "wordbook-heading", "You could have made…"), list);
+    }
+    if (board.word_log.length) {
+      const best = new Map();
+      for (const { word, points } of board.word_log) best.set(word, Math.max(points, best.get(word) || 0));
+      const byRarity = [...best].sort(
+        ([a, pa], [b, pb]) => WORD_TIERS.get(b) - WORD_TIERS.get(a) || pb - pa
+      );
+      const list = el("ul", "wordbook-words");
+      for (const [word, points] of byRarity) {
+        list.append(this.wordItem(word, `${TIER_NAMES[WORD_TIERS.get(word)]} +${formatScore(points)}`));
+      }
+      parts.push(el("h3", "wordbook-heading", "Your words"), list);
+      parts.push(el("p", "wordbook-empty", "Tap a word to see what it means."));
+    }
+    this.results.replaceChildren(...parts);
+  }
+
   wordList(words) {
     if (!words.length) return [];
     const { book } = this;
@@ -151,13 +226,7 @@ export class WordBookView {
     const list = el("ul", "wordbook-words");
     for (const word of sorted.slice(0, MAX_SHOWN)) {
       const { times, best } = book.words.get(word);
-      const item = el("li");
-      item.style.setProperty("--tier", rgb(tierColor(WORD_TIERS.get(word))));
-      item.append(
-        el("strong", "", word.toUpperCase()),
-        el("span", "", `best ${formatScore(best)}${times > 1 ? ` · ${times}x` : ""}`)
-      );
-      list.append(item);
+      list.append(this.wordItem(word, `best ${formatScore(best)}${times > 1 ? ` · ${times}x` : ""}`));
     }
     const parts = [list];
     if (words.length > MAX_SHOWN) {

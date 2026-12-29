@@ -554,9 +554,71 @@ const scenarios = {
       return JSON.stringify([t1 - t0, performance.now() - t1]);
     })`));
     console.log(`    9,500 words: record ${ms[0].toFixed(0)} ms, open ${ms[1].toFixed(0)} ms`);
+    assert(await p.eval(`Promise.all([import("/web/src/wordbook_view.js"), import("/web/src/data.js")]).then(([v, d]) =>
+      Object.entries(v.TIER_EXAMPLES).every(([t, words]) => words.every((w) => d.WORD_TIERS.get(w) === Number(t))))`), "a rarity example is in the wrong rarity");
     await p.cdp.send("Page.reload");
     await sleep(300);
     await retry(() => p.eval("Boolean(window.shuffall) && shuffall.wordBook.words.has('zebra')"), "book to survive a reload");
+  }],
+
+  "learning: results, better words, meanings": [PHONE, async (p) => {
+    // Stand-in for Wiktionary, using the shape and markup of its real answers
+    await p.eval(`(() => {
+      const form = (base) => '<span class="form-of-definition">plural of <span class="form-of-definition-link"><a title="' + base + '">' + base + '</a></span></span><style>.x{}</style>';
+      const pages = {
+        stones: { en: [{ partOfSpeech: "Noun", definitions: [{ definition: "" }, { definition: form("stone") }] }] },
+        stone: { en: [{ partOfSpeech: "Symbol", definitions: [{ definition: "Language code" }] }, { partOfSpeech: "Noun", definitions: [{ definition: 'A <a href="/wiki/hard">hard</a> <img src=x onerror="window.pwned=1">substance:' }] }] },
+      };
+      window.lookups = [];
+      const real = window.fetch;
+      window.fetch = async (url, options) => {
+        if (!String(url).includes("wiktionary.org")) return real(url, options);
+        const word = String(url).split("/").pop();
+        lookups.push(word);
+        if (word === "cat") throw new TypeError("offline");
+        return pages[word] ? Response.json(pages[word]) : Response.json({}, { status: 404 });
+      };
+    })()`);
+    await p.play();
+    await p.eval(`shuffall.board.word_log = [["cat", 5], ["stones", 6], ["cat", 10], ["qi", 13.2]].map(([word, points]) => ({ word, points }));
+      shuffall.board.words_made = 4; shuffall.board.score = 34.2; shuffall.board.game_over = true; shuffall.handleGameOver(); shuffall.finishGame(); 0`);
+    const cards = JSON.parse(await p.eval(`JSON.stringify([...document.querySelectorAll("#results-words .word-card")].map((c) => c.textContent))`));
+    assert(cards.includes("CATCommon +10") && cards.filter((c) => c.startsWith("CAT")).length === 1, `word list: ${cards}`);
+    assert(cards.indexOf("QIUncommon +13.2") < cards.indexOf("CATCommon +10"), "rarest words first");
+    assert(cards.some((c) => c.includes("from STONES")), `expected a better word from STONES: ${cards}`);
+    assert(await p.eval(`(() => { const r = document.getElementById("btn-gameover-restart").getBoundingClientRect(); return r.bottom <= innerHeight; })()`), "Play Again must stay on the first screen");
+    await sleep(900);
+    await p.shot("learn-results");
+    await p.eval(`document.getElementById("results-words").scrollIntoView(); 0`);
+    await p.shot("learn-results-words");
+
+    const tap = (word) => p.eval(`[...document.querySelectorAll("#results-words .word-card")].find((c) => c.textContent.startsWith("${word}")).click()`);
+    const meaning = () => p.eval(`document.getElementById("word-dialog-body").innerText`);
+    await tap("STONES");
+    await retry(async () => (await meaning()).includes("A hard substance."), "base word meaning");
+    assert((await meaning()).includes("plural of stone"), await meaning());
+    assert(!(await meaning()).includes("Language code"), "symbols are not meanings");
+    assert(!(await p.eval("window.pwned")), "dictionary HTML must never run");
+    await p.shot("learn-meaning");
+    await p.cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "m", code: "KeyM", text: "m" });
+    assert((await p.state()) === "game_over", "shortcuts must not act behind the pop-up");
+    await p.click("btn-word-dialog-close");
+    await tap("STONES");
+    await retry(async () => (await meaning()).includes("A hard substance."), "cached meaning");
+    assert((await p.eval("lookups.join()")) === "stones,stone", "a known word must not be looked up again");
+    await p.click("btn-word-dialog-close");
+    await tap("CAT");
+    await retry(async () => (await meaning()).includes("Couldn't load"), "failure message");
+    await p.click("btn-word-dialog-close");
+    await tap("QI");
+    await retry(async () => (await meaning()).includes("No short meaning"), "missing word message");
+    await p.click("btn-word-dialog-close");
+
+    await p.eval(`shuffall.switchState("menu"); shuffall.openWordBook(); document.querySelector(".rarity-guide").open = true; 0`);
+    await p.shot("learn-guide");
+    const unsafe = await p.eval(`Promise.all([import("/web/src/wordbook.js"), import("/web/src/data.js"), import("/web/src/wordfilter.js")]).then(([b, d, f]) =>
+      b.betterWords([...d.WORD_TIERS.keys()].filter((w, i) => i % 9 === 0), 9999).filter(({ word, from, gain }) => !f.isSuggestable(word) || gain <= 0 || d.WORD_TIERS.get(word) <= d.WORD_TIERS.get(from)).length)`);
+    assert(unsafe === 0, "a suggestion was offensive or not better");
   }],
 
   "effects: off means still, skip works": [PHONE, async (p) => {
