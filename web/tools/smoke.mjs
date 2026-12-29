@@ -448,10 +448,13 @@ const scenarios = {
         if (!String(url).startsWith("http://leaderboard.test")) return real(url, options);
         if (net === "down") throw new TypeError("offline");
         if (net === "paused") return new Response("{}", { status: 503 });
-        if (options.method !== "POST") return Response.json([]);
+        if (options.method !== "POST") {
+          window.lastQuery = decodeURIComponent(url);
+          return Response.json(url.includes("season=eq.1") ? [{ player_name: "Old Champ", score: 99, client_id: "x" }] : []);
+        }
         const body = JSON.parse(options.body);
         if (body.score === 13) return Response.json({ message: "refused" }, { status: 400 });
-        posts.push([String(url).split("/").pop(), body.score]);
+        posts.push([String(url).split("/").pop(), body.score, body.season ?? null]);
         return new Response(null, { status: 201 });
       };
       shuffall.profileManager.setPlayerName("tester");
@@ -463,9 +466,30 @@ const scenarios = {
     assert((await pending()) === 2, "both scores should wait");
     await p.eval(`net = "up"; window.dispatchEvent(new Event("online")); shuffall.leaderboard.flush().then(() => 0)`);
     assert((await pending()) === 0, "queue should be empty");
-    assert((await p.eval("JSON.stringify(posts)")) === '[["endless_leaderboard",10],["timetrial_leaderboard",11]]', `posted ${await p.eval("JSON.stringify(posts)")}`);
+    assert((await p.eval("JSON.stringify(posts)")) === '[["endless_leaderboard",10,2],["timetrial_leaderboard",11,null]]', `posted ${await p.eval("JSON.stringify(posts)")}`);
     await p.eval(`shuffall.leaderboard.submitAndRefresh(13, "bad", "endless")`);
     assert((await p.eval("shuffall.leaderboard.error")).includes("refused") && (await pending()) === 0, "refused scores must not be retried");
+
+    const board = () => p.eval(`document.getElementById("leaderboard-body").textContent + document.getElementById("leaderboard-status").textContent`);
+    await p.eval(`shuffall.handleOpenLeaderboard("endless")`);
+    await retry(async () => (await board()).includes("Be the first"), "empty Season 2");
+    assert((await p.eval("lastQuery")).includes("season=eq.2"), "should ask for Season 2");
+    await p.shot("season-2");
+    await p.click("btn-leaderboard-season");
+    await retry(async () => (await board()).includes("Old Champ"), "Season 1 scores");
+    await p.shot("season-1");
+    await p.click("btn-leaderboard-time");
+    await sleep(100);
+    assert(!(await p.eval("lastQuery")).includes("season"), "Time Attack has no seasons");
+    assert(await p.eval(`document.getElementById("btn-leaderboard-season").hidden`), "season switch is for Endless only");
+
+    // An old profile keeps its best as a past season
+    const bests = await p.eval(`(() => {
+      localStorage.setItem("letter_rise_profile", JSON.stringify({ client_id: "c", player_name: "tester", personal_best: 763, personal_bests: { endless: 763, time_attack: 50 } }));
+      const { profile } = new shuffall.profileManager.constructor();
+      return JSON.stringify([profile.personal_bests, profile.past_bests, profile.player_name]);
+    })()`);
+    assert(bests === '[{"endless":0,"time_attack":50},{"1":763},"tester"]', `season change broke the profile: ${bests}`);
   }],
 
   "effects: off means still, skip works": [PHONE, async (p) => {

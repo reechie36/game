@@ -5,7 +5,7 @@
  * once the connection is back.
  */
 
-import { LEADERBOARD_LIMIT, SUPABASE_CONFIG } from "./config.js";
+import { ENDLESS_SEASON, LEADERBOARD_LIMIT, SUPABASE_CONFIG } from "./config.js";
 
 const QUEUE_KEY = "shuffall_pending_scores";
 const MAX_QUEUED = 50;
@@ -45,12 +45,13 @@ export class LeaderboardClient {
     });
   }
 
-  async fetchLeaderboard(mode = this.mode) {
+  async fetchLeaderboard(mode = this.mode, season = ENDLESS_SEASON) {
     const query = new URLSearchParams({
       select: "player_name,score,rarest_word_found,client_id,created_at",
       order: "score.desc,created_at.asc",
       limit: LEADERBOARD_LIMIT,
     });
+    if (mode === "endless") query.set("season", `eq.${season}`);
     const response = await this.request(`${tableForMode(mode)}?${query}`);
     if (!response.ok) throw new Error(await errorMessage(response));
     const clientId = this.profileManager.profile.client_id;
@@ -61,12 +62,12 @@ export class LeaderboardClient {
     }));
   }
 
-  async load(mode) {
-    this.rows = await this.fetchLeaderboard(mode);
+  async load(mode, season) {
+    this.rows = await this.fetchLeaderboard(mode, season);
     this.rank = this.rows.find((r) => r.is_me)?.rank ?? null;
   }
 
-  async refresh(mode = this.mode) {
+  async refresh(mode = this.mode, season = ENDLESS_SEASON) {
     this.mode = mode;
     if (!this.isConfigured()) {
       this.error = "Offline mode (Supabase not configured)";
@@ -75,7 +76,7 @@ export class LeaderboardClient {
     this.loading = true;
     this.error = null;
     try {
-      await this.load(mode);
+      await this.load(mode, season);
     } catch (err) {
       console.warn("Leaderboard refresh error:", err);
       this.error = navigator.onLine === false
@@ -105,6 +106,7 @@ export class LeaderboardClient {
       rarest_word_found: rarestWord || "-",
       client_id: profile.client_id,
     };
+    if (mode === "endless") payload.season = ENDLESS_SEASON;
     if (mode === "time_attack") {
       payload.trial_seconds = TIME_TRIAL_SECONDS;
       payload.duration_ms = Math.round(durationMs);

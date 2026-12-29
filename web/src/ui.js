@@ -3,7 +3,7 @@
  */
 
 import { calculateWordScore, formatScore, WORD_TIERS } from "./data.js";
-import { BINGO_BONUS_MULTIPLIER, GAME_MODES, ROW_LEN } from "./config.js";
+import { BINGO_BONUS_MULTIPLIER, ENDLESS_SEASON, ROW_LEN } from "./config.js";
 
 const NAME_RULES = "1–16 characters; public display name";
 
@@ -14,6 +14,7 @@ export class UIManager {
     this.onMenuNameSubmit = options.onMenuNameSubmit || (() => false);
     this.onLeaderboard = options.onLeaderboard || (() => {});
     this.onLeaderboardModeSelect = options.onLeaderboardModeSelect || (() => {});
+    this.onSeasonToggle = options.onSeasonToggle || (() => {});
     this.onSettings = options.onSettings || (() => {});
     this.onHowto = options.onHowto || (() => {});
     this.onHowtoDone = options.onHowtoDone || (() => {});
@@ -96,6 +97,7 @@ export class UIManager {
     this.leaderboardBody = document.getElementById("leaderboard-body");
     this.btnLeaderboardBack = document.getElementById("btn-leaderboard-back");
     this.btnLeaderboardEndless = document.getElementById("btn-leaderboard-endless");
+    this.btnLeaderboardSeason = document.getElementById("btn-leaderboard-season");
     this.btnLeaderboardTime = document.getElementById("btn-leaderboard-time");
 
     // Pause
@@ -164,6 +166,7 @@ export class UIManager {
 
     this.btnLeaderboardBack.addEventListener("click", () => this.onMenu());
     this.btnLeaderboardEndless.addEventListener("click", () => this.onLeaderboardModeSelect("endless"));
+    this.btnLeaderboardSeason.addEventListener("click", () => this.onSeasonToggle());
     this.btnLeaderboardTime.addEventListener("click", () => this.onLeaderboardModeSelect("time_attack"));
 
     this.btnPauseResume.addEventListener("click", () => this.onResume());
@@ -430,7 +433,12 @@ export class UIManager {
     });
   }
 
-  setLeaderboardMode(mode) {
+  setLeaderboardMode(mode, season = ENDLESS_SEASON) {
+    this.btnLeaderboardSeason.hidden = mode !== "endless";
+    this.btnLeaderboardSeason.textContent =
+      season === ENDLESS_SEASON
+        ? `Season ${season} · view Season ${season - 1}`
+        : `Season ${season} (ended) · view Season ${ENDLESS_SEASON}`;
     const isTimeAttack = mode === "time_attack";
     this.btnLeaderboardEndless.classList.toggle("primary", !isTimeAttack);
     this.btnLeaderboardTime.classList.toggle("primary", isTimeAttack);

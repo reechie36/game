@@ -2,6 +2,7 @@
  * Player profile and settings persistence via localStorage.
  */
 
+import { ENDLESS_SEASON } from "./config.js";
 import { FX_LEVELS } from "./effects.js";
 
 const STORAGE_KEY = "letter_rise_profile";
@@ -50,7 +51,19 @@ export class ProfileManager {
       console.warn("Could not read profile from localStorage:", e);
     }
 
+    // A new season starts a new Endless best; the old one is kept
+    const pastBests = data.past_bests && typeof data.past_bests === "object" ? data.past_bests : {};
+    const savedSeason = data.season || 1;
+    if (savedSeason !== ENDLESS_SEASON) {
+      const best = data.personal_bests?.endless ?? data.personal_best;
+      if (best > 0) pastBests[savedSeason] = best;
+      data.personal_best = 0;
+      data.personal_bests = { ...data.personal_bests, endless: 0 };
+    }
+
     return {
+      season: ENDLESS_SEASON,
+      past_bests: pastBests,
       client_id: data.client_id || generateUUID(),
       player_name: typeof data.player_name === "string" ? data.player_name : "",
       public: typeof data.public === "boolean" ? data.public : true,

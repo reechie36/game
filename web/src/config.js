@@ -29,7 +29,6 @@ export const MAX_FALLING = 15;
 export const MAX_MULTIPLIER_TOKENS = 1;
 export const MULTIPLIER_SPAWN_CHECK_MS = 1000;
 export const MULTIPLIER_SPAWN_CHANCE = 0.025;
-export const SPAWN_INTERVAL_MS = 1000;
 export const MIN_SPAWN_INTERVAL_MS = 250;
 export const SPAWN_INTERVAL_STEP_MS = 50;
 export const FALL_SPEED = 40.0; // px / sec
@@ -39,7 +38,6 @@ export const MULTIPLIER_COLOR = [255, 215, 70];
 export const MULTIPLIER_GLOW_COLOR = [255, 240, 150];
 export const DELETION_ZONE_HEIGHT = CELL * 2; // 128
 
-export const ROW_GROWTH_INTERVAL_MS = 17500;
 export const MIN_ROW_GROWTH_INTERVAL_MS = 4000;
 export const ROW_GROWTH_INTERVAL_STEP_MS = 500;
 export const GRACE_PERIOD_MS = 10000;
@@ -48,9 +46,15 @@ export const GAME_MODES = {
     label: "ENDLESS",
     description: "Survive as long as you can while scoring.",
     time_limit_ms: null,
-    difficulty_interval_ms: 60000,
-    spawn_interval_ms: SPAWN_INTERVAL_MS,
-    row_growth_interval_ms: ROW_GROWTH_INTERVAL_MS,
+    // Season 2 pacing: values slide smoothly between these points. Tuned with
+    // tools/simulate.mjs for games of about 3 to 8 minutes, and deliberately
+    // faster than the Python edition.
+    pacing: [
+      { minute: 0, row_ms: 17000, spawn_ms: 850, fall_speed: 40 },
+      { minute: 3, row_ms: 14000, spawn_ms: 700, fall_speed: 44 },
+      { minute: 8, row_ms: 8000, spawn_ms: 480, fall_speed: 52 },
+      { minute: 12, row_ms: 5000, spawn_ms: 380, fall_speed: 58 },
+    ],
   },
   time_attack: {
     label: "TIME ATTACK",
@@ -67,6 +71,8 @@ export const SCORE_POPUP_MS = 900;
 export const SCORE_POPUP_INTRO_MS = 500;
 export const BINGO_BONUS_MULTIPLIER = 2;
 
+// Bump when Endless rules change enough to make old scores incomparable
+export const ENDLESS_SEASON = 2;
 export const LEADERBOARD_LIMIT = 100;
 
 const globalScope = typeof window !== "undefined" ? window : globalThis;

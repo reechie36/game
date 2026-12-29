@@ -63,35 +63,20 @@ async function runTests() {
     );
   }
 
-  // 3. Test timing intervals
-  console.log("\nChecking difficulty and intervals...");
+  // 3. Endless pacing (Season 2; intentionally not the Python values)
+  console.log("\nChecking Endless pacing...");
   const board = new Board(0);
-  for (const [secStr, expected] of Object.entries(ref.intervals)) {
-    const elapsedSec = parseInt(secStr, 10);
-    const now = elapsedSec * 1000;
-    const diffSteps = board.difficulty_steps(now);
-    const spawnInt = board.spawn_interval(now);
-    const growthInt = board.row_growth_interval(now);
-
-    assert.equal(
-      diffSteps,
-      expected.difficulty_steps,
-      `Difficulty steps mismatch at ${elapsedSec}s`
-    );
-    assert.equal(
-      spawnInt,
-      expected.spawn_interval,
-      `Spawn interval mismatch at ${elapsedSec}s`
-    );
-    assert.equal(
-      growthInt,
-      expected.row_growth_interval,
-      `Row growth interval mismatch at ${elapsedSec}s`
-    );
-    console.log(
-      `  ✓ ${elapsedSec}s: difficulty=${diffSteps}, spawn=${spawnInt}ms, growth=${growthInt}ms`
-    );
+  for (const [minute, row, spawn] of [[0, 17000, 850], [3, 14000, 700], [5.5, 11000, 590], [8, 8000, 480], [12, 5000, 380], [40, 5000, 380]]) {
+    const now = minute * 60000;
+    assert.ok(Math.abs(board.row_growth_interval(now) - row) < 0.001, `Row interval at ${minute} min`);
+    assert.ok(Math.abs(board.spawn_interval(now) - spawn) < 0.001, `Spawn interval at ${minute} min`);
   }
+  for (let sec = 1; sec < 900; sec++) {
+    const [before, after] = [board.pacing((sec - 1) * 1000), board.pacing(sec * 1000)];
+    assert.ok(after.row_ms <= before.row_ms && after.fall_speed >= before.fall_speed, `Pacing eases off at ${sec}s`);
+    assert.ok(after.row_ms / after.spawn_ms >= ROW_LEN * 1.5, `Too few letters to fill a row at ${sec}s`);
+  }
+  console.log("  ✓ Rows 17s to 5s over 12 minutes, always with letters to spare");
 
   console.log("\nChecking game modes...");
   const timeBoard = new Board(0, "time_attack");
@@ -188,7 +173,7 @@ async function runTests() {
   assert.ok(counts["e"] > counts["z"], "Letter 'e' should appear far more frequently than 'z'");
   console.log(`  ✓ Sampled ${trials} letters: 'e'=${counts["e"]}, 'z'=${counts["z"] || 0}`);
 
-  console.log("\n>>> ALL PARITY TESTS PASSED! 100% PARITY WITH PYTHON <<<\n");
+  console.log("\n>>> ALL RULES TESTS PASSED (scoring matches the Python edition) <<<\n");
 }
 
 runTests().catch((err) => {

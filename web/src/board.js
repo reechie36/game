@@ -20,7 +20,6 @@ import {
   MIN_ROW_GROWTH_INTERVAL_MS,
   MIN_SPAWN_INTERVAL_MS,
   ROW_FLICKER_MS,
-  ROW_GROWTH_INTERVAL_MS,
   ROW_GROWTH_INTERVAL_STEP_MS,
   GAME_MODES,
   LAYOUTS,
@@ -28,7 +27,6 @@ import {
   ROW_LEN,
   SCORE_POPUP_MS,
   SCREEN_H,
-  SPAWN_INTERVAL_MS,
   SPAWN_INTERVAL_STEP_MS,
   SPAWN_Y,
   TIER_MULTIPLIERS,
@@ -187,6 +185,24 @@ export class Board {
 
   // -- growth / spawning ---------------------------------------------
 
+  /** Current pacing for modes that define a curve, otherwise null. */
+  pacing(now) {
+    const curve = this.mode_config.pacing;
+    if (!curve) return null;
+    const minute = this.active_elapsed_ms(now) / 60000;
+    const next = curve.findIndex((point) => point.minute > minute);
+    if (next === -1) return curve[curve.length - 1];
+    const a = curve[next - 1];
+    const b = curve[next];
+    const t = (minute - a.minute) / (b.minute - a.minute);
+    const between = (key) => a[key] + (b[key] - a[key]) * t;
+    return {
+      row_ms: between("row_ms"),
+      spawn_ms: between("spawn_ms"),
+      fall_speed: between("fall_speed"),
+    };
+  }
+
   difficulty_steps(now) {
     return Math.floor(this.active_elapsed_ms(now) / this.mode_config.difficulty_interval_ms);
   }
@@ -219,6 +235,8 @@ export class Board {
   }
 
   spawn_interval(now) {
+    const pacing = this.pacing(now);
+    if (pacing) return pacing.spawn_ms;
     return Math.max(
       MIN_SPAWN_INTERVAL_MS,
       this.mode_config.spawn_interval_ms - this.difficulty_steps(now) * SPAWN_INTERVAL_STEP_MS
@@ -226,6 +244,8 @@ export class Board {
   }
 
   row_growth_interval(now) {
+    const pacing = this.pacing(now);
+    if (pacing) return pacing.row_ms;
     return Math.max(
       MIN_ROW_GROWTH_INTERVAL_MS,
       this.mode_config.row_growth_interval_ms - this.difficulty_steps(now) * ROW_GROWTH_INTERVAL_STEP_MS
@@ -320,9 +340,9 @@ export class Board {
       (popup) => now - popup.created_at < SCORE_POPUP_MS
     );
 
-    // Ease fall speed down slightly as the stack rises
+    // Without a pacing curve, fall speed eases down as the stack rises
     const rows_up = Math.max(0, this.rows.length - 3);
-    const speed = Math.max(28.0, FALL_SPEED - rows_up * 3.0);
+    const speed = this.pacing(now)?.fall_speed ?? Math.max(28.0, FALL_SPEED - rows_up * 3.0);
 
     const top_y = this.stack_top_y();
     const still_falling = [];

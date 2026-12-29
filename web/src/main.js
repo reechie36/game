@@ -12,7 +12,7 @@ import { LeaderboardClient } from "./leaderboard.js";
 import { MenuBackground } from "./menu_background.js";
 import { setupPwa } from "./pwa.js";
 import { ProfileManager } from "./profile.js";
-import { GAME_MODES } from "./config.js";
+import { ENDLESS_SEASON, GAME_MODES } from "./config.js";
 import { Renderer } from "./render.js";
 import { UIManager } from "./ui.js";
 
@@ -78,6 +78,7 @@ class GameApp {
       onMenuNameSubmit: (name) => this.handleMenuNameSubmit(name),
       onLeaderboard: () => this.handleOpenLeaderboard(),
       onLeaderboardModeSelect: (mode) => this.handleOpenLeaderboard(mode),
+      onSeasonToggle: () => this.handleSeasonToggle(),
       onSettings: () => this.handleOpenSettings(),
       onHowto: () => this.openHowto(false),
       onHowtoDone: () => this.closeHowto(),
@@ -301,10 +302,16 @@ class GameApp {
     }
   }
 
-  handleOpenLeaderboard(mode = this.leaderboardMode) {
+  handleSeasonToggle() {
+    const past = ENDLESS_SEASON - 1;
+    this.handleOpenLeaderboard("endless", this.leaderboardSeason === past ? ENDLESS_SEASON : past);
+  }
+
+  handleOpenLeaderboard(mode = this.leaderboardMode, season = ENDLESS_SEASON) {
+    this.leaderboardSeason = season;
     this.leaderboardMode = mode;
     this.switchState("leaderboard");
-    this.ui.setLeaderboardMode(mode);
+    this.ui.setLeaderboardMode(mode, season);
     this.ui.renderLeaderboard(
       this.leaderboard.rows,
       this.leaderboard.rank,
@@ -312,7 +319,9 @@ class GameApp {
       null,
       this.profileManager.profile.client_id
     );
-    this.leaderboard.refresh(mode).then(() => {
+    this.leaderboard.refresh(mode, season).then(() => {
+      // A slower answer for a tab the player has already left
+      if (mode !== this.leaderboardMode || season !== this.leaderboardSeason) return;
       this.ui.renderLeaderboard(
         this.leaderboard.rows,
         this.leaderboard.rank,

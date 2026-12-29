@@ -923,3 +923,21 @@ input {
   margin-top: 6px;
   opacity: 0.8;
 }
+
+.season-toggle {
+  min-height: 44px;
+  margin-bottom: 4px;
+  padding: 4px 12px;
+  border: none;
+  background: none;
+  color: var(--text-color);
+  font-family: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.season-toggle[hidden] {
+  display: none;
+}
