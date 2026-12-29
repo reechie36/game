@@ -6,12 +6,13 @@ import { AudioEngine } from "./audio.js";
 import { Board } from "./board.js";
 import { loadWords } from "./data.js";
 import { InputHandler } from "./input.js";
-import { LeaderboardClient } from "./leaderboard.js?v=3";
+import { fitLayout } from "./layout.js";
+import { LeaderboardClient } from "./leaderboard.js";
 import { MenuBackground } from "./menu_background.js";
 import { ProfileManager } from "./profile.js";
-import { GAME_MODES } from "./config.js?v=2";
-import { Renderer } from "./render.js?v=5";
-import { UIManager } from "./ui.js?v=8";
+import { GAME_MODES } from "./config.js";
+import { Renderer } from "./render.js";
+import { UIManager } from "./ui.js";
 
 class GameApp {
   constructor() {
@@ -39,11 +40,12 @@ class GameApp {
 
     this.inputHandler = new InputHandler(this.canvas, this.board, {
       onSound: (sound) => this.audio.play(sound),
-      onSegmentChange: (candidate) => this.ui.setSegmentCandidate(candidate),
+      isActive: () => this.state === "playing",
     });
 
-    this.state = "menu"; // "menu" | "mode_picker" | "name_entry" | "settings" | "leaderboard" | "countdown" | "playing" | "paused" | "game_over"
-    this.nameReturnState = "menu";
+    this.state = "menu"; // "menu" | "mode_picker" | "howto" | "name_entry" | "settings" | "leaderboard" | "countdown" | "playing" | "paused" | "game_over"
+    this.nameReturnState = "menu"; // "menu" | "settings" | "game_over"
+    this.playAfterHowto = false;
     this.settingsReturnState = "menu";
     this.leaderboardMode = "endless";
     this.selectedMode = "endless";
@@ -59,6 +61,10 @@ class GameApp {
       onLeaderboard: () => this.handleOpenLeaderboard(),
       onLeaderboardModeSelect: (mode) => this.handleOpenLeaderboard(mode),
       onSettings: () => this.handleOpenSettings(),
+      onHowto: () => this.openHowto(false),
+      onHowtoDone: () => this.closeHowto(),
+      onEditName: () => this.handleEditName(),
+      onConfirm: () => this.inputHandler.confirmCurrentSegment(),
       onNameSubmit: (name) => this.handleNameSubmit(name),
       onNameCancel: () => this.handleNameCancel(),
       onPublicToggle: () => this.handlePublicToggle(),
@@ -74,11 +80,32 @@ class GameApp {
     });
 
     this.setupGlobalEvents();
+    this.setupLayout();
     this.ui.updateSettingsUI(this.profileManager.profile);
     this.applyTheme(this.profileManager.profile.theme);
     this.ui.updateMenuUI(this.profileManager.profile);
     this.ui.updateModePickerUI(this.profileManager.profile);
     this.ui.showState("menu");
+  }
+
+  setupLayout() {
+    const container = document.getElementById("app-container");
+    const apply = () => {
+      const style = getComputedStyle(container);
+      const width =
+        container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const height =
+        container.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const fit = fitLayout(width, height);
+      this.layout = fit.layout;
+      // Pointer coordinates change meaning with the layout
+      if (fit.layout !== this.board.layout) this.inputHandler.cancelDrag();
+      this.board.set_layout(fit.layout);
+      this.ui.setLayout(fit);
+      this.renderer.setLayout(fit.layout, fit.width);
+    };
+    apply();
+    new ResizeObserver(apply).observe(container);
   }
 
   setupGlobalEvents() {
@@ -120,6 +147,8 @@ class GameApp {
           this.switchState("menu");
         } else if (this.state === "settings") {
           this.handleSettingsBack();
+        } else if (this.state === "howto") {
+          this.closeHowto();
         } else if (this.state === "name_entry") {
           this.handleNameCancel();
         }
@@ -132,7 +161,7 @@ class GameApp {
     this.state = newState;
 
     if (newState === "menu" && oldState !== "menu") {
-      this.board = new Board(performance.now());
+      this.board = new Board(performance.now(), "endless", this.layout);
       this.inputHandler.setBoard(this.board);
       this.submitted = false;
       this.isNewBest = false;
@@ -157,10 +186,7 @@ class GameApp {
       }
     } else if (newState === "paused") {
       this.board.pause(performance.now());
-      if (this.inputHandler.dragging) {
-        this.inputHandler.dragging.dragging = false;
-        this.inputHandler.dragging = null;
-      }
+      this.inputHandler.cancelDrag();
     }
 
     this.ui.showState(newState);
@@ -175,13 +201,31 @@ class GameApp {
   handleModeSelect(mode) {
     if (!GAME_MODES[mode]) return;
     this.selectedMode = mode;
-    if (!this.profileManager.profile.player_name) {
-      this.nameReturnState = "play";
-      this.ui.promptName("play", "");
-      this.state = "name_entry";
+    if (this.profileManager.profile.seen_howto) {
+      this.startNewGame(mode);
     } else {
-      this.startNewGame(this.selectedMode);
+      this.openHowto(true);
     }
+  }
+
+  openHowto(playAfter) {
+    this.playAfterHowto = playAfter;
+    this.switchState("howto");
+  }
+
+  closeHowto() {
+    this.profileManager.markHowtoSeen();
+    if (this.playAfterHowto) {
+      this.startNewGame(this.selectedMode);
+    } else {
+      this.switchState("menu");
+    }
+  }
+
+  handleEditName() {
+    this.nameReturnState = "settings";
+    this.state = "name_entry";
+    this.ui.promptName(this.profileManager.profile.player_name);
   }
 
   handleMenuNameSubmit(name) {
@@ -194,23 +238,23 @@ class GameApp {
   }
 
   handleNameSubmit(name) {
-    const success = this.profileManager.setPlayerName(name);
-    if (!success) return;
+    if (!this.profileManager.setPlayerName(name)) {
+      this.ui.showNameError();
+      return;
+    }
     this.ui.updateSettingsUI(this.profileManager.profile);
+    this.ui.updateMenuUI(this.profileManager.profile);
 
-    if (this.nameReturnState === "play") {
-      this.startNewGame(this.selectedMode);
-    } else if (this.nameReturnState === "game_over") {
+    if (this.nameReturnState === "game_over") {
       this.submitScore();
-      this.switchState("game_over");
     } else {
       this.switchState(this.nameReturnState);
     }
   }
 
   handleNameCancel() {
-    if (this.nameReturnState === "play" || this.nameReturnState === "game_over") {
-      this.switchState("menu");
+    if (this.nameReturnState === "game_over") {
+      this.showResults(null, "Score saved on this device only.");
     } else {
       this.switchState(this.nameReturnState);
     }
@@ -240,7 +284,6 @@ class GameApp {
 
   handleOpenSettings() {
     this.settingsReturnState = this.state;
-    this.ui.setSettingsInGame(this.state === "paused");
     this.ui.updateSettingsUI(this.profileManager.profile);
     this.switchState("settings");
   }
@@ -263,6 +306,7 @@ class GameApp {
 
   applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
+    this.renderer.refreshTheme();
   }
 
   handleVolumeChange(vol) {
@@ -288,7 +332,7 @@ class GameApp {
   startNewGame(mode = this.selectedMode) {
     const now = performance.now();
     this.selectedMode = GAME_MODES[mode] ? mode : "endless";
-    this.board = new Board(now, this.selectedMode);
+    this.board = new Board(now, this.selectedMode, this.layout);
     this.inputHandler.setBoard(this.board);
     this.submitted = false;
     this.isNewBest = false;
@@ -324,75 +368,76 @@ class GameApp {
   }
 
   restartGame() {
-    if (!this.profileManager.profile.player_name) {
-      this.nameReturnState = "play";
-      this.ui.promptName("play", "");
-      this.state = "name_entry";
-    } else {
-      this.startNewGame();
-    }
+    this.startNewGame();
   }
 
   handleGameOver() {
-    this.state = "game_over";
+    this.inputHandler.cancelDrag();
+    this.switchState("game_over");
     this.isNewBest = this.profileManager.updatePersonalBest(this.board.score, this.board.mode);
 
-    if (this.profileManager.profile.player_name) {
-      this.submitScore();
-    } else {
+    // Only ask for a name when there is a score to publish with it
+    const { player_name, public: isPublic } = this.profileManager.profile;
+    const canPublish =
+      isPublic &&
+      this.board.score > 0 &&
+      this.leaderboard.isConfigured() &&
+      this.qualifiesForLeaderboard();
+    if (!player_name && canPublish) {
       this.nameReturnState = "game_over";
-      this.ui.promptName("game_over", "");
       this.state = "name_entry";
+      this.ui.promptName(
+        "",
+        `You scored ${this.board.score.toFixed(2)}! Add a name to join the leaderboard.`,
+        "SKIP"
+      );
+    } else {
+      this.submitScore();
     }
+  }
+
+  qualifiesForLeaderboard() {
+    return (
+      this.board.mode !== "time_attack" ||
+      this.board.active_elapsed_ms(performance.now()) >= 118000
+    );
+  }
+
+  showResults(rank, message) {
+    this.state = "game_over";
+    this.ui.showGameOver(
+      this.board.score,
+      this.isNewBest,
+      rank,
+      message,
+      this.board.mode,
+      this.board.end_reason,
+      this.board.elapsed_seconds(performance.now())
+    );
   }
 
   submitScore() {
     if (this.submitted) return;
     this.submitted = true;
-    const durationMs = this.board.active_elapsed_ms(performance.now());
 
-    if (
-      this.board.mode === "time_attack" &&
-      durationMs < 118000
-    ) {
-      this.ui.showGameOver(
-        this.board.score,
-        this.isNewBest,
-        null,
-        "Time trials must reach 02:00 to qualify for the leaderboard.",
-        this.board.mode,
-        this.board.end_reason,
-        this.board.elapsed_seconds(performance.now())
-      );
+    if (!this.qualifiesForLeaderboard()) {
+      this.showResults(null, "Time trials must reach 02:00 to qualify for the leaderboard.");
       return;
     }
 
-    this.ui.showGameOver(
-      this.board.score,
-      this.isNewBest,
-      null,
-      "Submitting score...",
-      this.board.mode,
-      this.board.end_reason,
-      this.board.elapsed_seconds(performance.now())
-    );
+    const board = this.board;
+    this.showResults(null, "Submitting score...");
     this.leaderboard
       .submitAndRefresh(
-        this.board.score,
-        this.board.rarest_word_found,
-        this.board.mode,
-        durationMs
+        board.score,
+        board.rarest_word_found,
+        board.mode,
+        board.active_elapsed_ms(performance.now())
       )
       .then(() => {
-        this.ui.showGameOver(
-          this.board.score,
-          this.isNewBest,
-          this.leaderboard.rank,
-          this.leaderboard.error,
-          this.board.mode,
-          this.board.end_reason,
-          this.board.elapsed_seconds(performance.now())
-        );
+        // The player may have restarted or left while the request was running
+        if (this.board !== board || this.state !== "game_over") return;
+        this.showResults(this.leaderboard.rank, this.leaderboard.error);
       });
   }
 
@@ -428,14 +473,20 @@ class GameApp {
 
       // Render gameplay if active or paused
       if (this.state === "playing" || this.state === "paused" || this.state === "game_over") {
-        const hoverCandidate = this.inputHandler.findHoverCandidate(this.inputHandler.currentPos);
-        const hoveredCell = this.inputHandler.findGridCellAt(this.inputHandler.currentPos);
+        const input = this.inputHandler;
+        const candidate = input.getActiveCandidate();
         this.renderer.renderGame(
           this.board,
           now,
-          hoverCandidate,
-          hoveredCell,
-          this.inputHandler.dragging
+          candidate,
+          input.dragging ? input.getDropTarget() : input.findGridCellAt(input.hoverPos),
+          input.dragging
+        );
+        this.ui.updateHud(this.board, now);
+        this.ui.setCandidateWord(
+          candidate
+            ? this.board.rows[candidate[0]].segmentWord(candidate[1], candidate[2])
+            : ""
         );
       }
 
@@ -448,7 +499,7 @@ class GameApp {
 
 // Bootstrap application once dictionary and fonts are ready
 async function init() {
-  console.log("Loading Letter Rise assets...");
+  console.log("Loading Shuffall assets...");
   try {
     await Promise.all([
       loadWords("assets/words.json"),
@@ -460,6 +511,8 @@ async function init() {
 
   const app = new GameApp();
   app.start();
+  // Used by tools/smoke.mjs to set up board states
+  if (new URLSearchParams(location.search).has("debug")) window.shuffall = app;
 }
 
 window.addEventListener("DOMContentLoaded", init);

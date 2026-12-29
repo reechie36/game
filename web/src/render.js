@@ -10,15 +10,13 @@ import {
   CELL,
   COLORS,
   DELETION_ZONE_HEIGHT,
-  FALLING_DIAMETER,
   FALLING_RADIUS,
+  LAYOUTS,
   MULTIPLIER_COLOR,
   MULTIPLIER_GLOW_COLOR,
   ROW_LEN,
   SCORE_POPUP_INTRO_MS,
   SCORE_POPUP_MS,
-  SCREEN_H,
-  SCREEN_W,
 } from "./config.js";
 import { letterColor, tierColor, tierName } from "./data.js";
 
@@ -102,6 +100,7 @@ const DELETION_ZONE_STOPS = [
   [0.75, 0.026],
   [1.0, 0.0],
 ];
+const LOCKED_LETTER_RGB = [255, 225, 225];
 const DANGER_TINT_STRENGTH = 16; // max alpha = 16 / 255 at danger level 1
 const GRACE_TINT_BASE = 18;
 const GRACE_TINT_PEAK = 55;
@@ -125,15 +124,20 @@ export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
-    this.dpr = 1;
     this.fontFamily = "'Fira Mono', monospace";
-    this.initCanvasSize();
+    this.themeColors = null;
+    this.setLayout(LAYOUTS.square, LAYOUTS.square.width);
   }
 
-  initCanvasSize() {
+  /** Match the backing store to the displayed size (capped at 2x density). */
+  setLayout(layout, cssWidth) {
+    this.layout = layout;
+    this.cssWidth = cssWidth;
     this.dpr = window.devicePixelRatio || 1;
-    this.canvas.width = Math.round(SCREEN_W * this.dpr);
-    this.canvas.height = Math.round(SCREEN_H * this.dpr);
+    this.scale = (cssWidth * Math.min(2, this.dpr)) / layout.width;
+    this.canvas.width = Math.round(layout.width * this.scale);
+    this.canvas.height = Math.round(layout.height * this.scale);
+    this._layout = null;
   }
 
   clear() {
@@ -147,22 +151,36 @@ export class Renderer {
    * Reset context transform with DPR scaling.
    */
   beginFrame() {
-    const dpr = window.devicePixelRatio || 1;
-    if (dpr !== this.dpr) {
-      this.initCanvasSize();
+    if ((window.devicePixelRatio || 1) !== this.dpr) {
+      this.setLayout(this.layout, this.cssWidth);
     }
-    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     this.ctx.imageSmoothingEnabled = true;
     this.ctx.textBaseline = "middle";
   }
 
+  /** Call after the theme changes; colours are cached between frames. */
+  refreshTheme() {
+    this.themeColors = null;
+  }
+
   getThemeColors() {
+    return (this.themeColors ||= this.readThemeColors());
+  }
+
+  readThemeColors() {
     const styles = getComputedStyle(document.documentElement);
     const color = (name, fallback) =>
       cssColorToRgb(styles.getPropertyValue(name), fallback);
 
     return {
       ...COLORS,
+      CELL_UNLOCKED_FILLED: color("--cell-filled", COLORS.CELL_UNLOCKED_FILLED),
+      CELL_HOLE: color("--cell-hole", COLORS.CELL_HOLE),
+      ROW_INVALID_COLOR: color("--cell-invalid", COLORS.ROW_INVALID_COLOR),
+      SCORE_POPUP_COLOR: color("--score-popup", COLORS.SCORE_POPUP_COLOR),
+      // Letter colours are tuned for dark tiles; light themes darken them.
+      INK: parseFloat(styles.getPropertyValue("--ink-brightness")) || 1,
       BG: color("--bg-color", COLORS.BG),
       GRID_LINE: color("--grid-line", COLORS.GRID_LINE),
       CELL_EMPTY: color("--cell-empty", COLORS.CELL_EMPTY),
@@ -199,7 +217,7 @@ export class Renderer {
       const containerRect = this.getContainer().getBoundingClientRect();
       this._layout = {
         at: now,
-        scale: canvasRect.height > 0 ? canvasRect.height / SCREEN_H : 1,
+        scale: canvasRect.height > 0 ? canvasRect.height / this.layout.height : 1,
         offsetY: canvasRect.top - containerRect.top,
       };
     }
@@ -290,23 +308,25 @@ export class Renderer {
    * 8. Dragged letter (on top of grid)
    * 9. Grace period heartbeat pulse overlay
    * 10. Score popups, tier & bingo text
-   * 11. HUD (Score & Time)
+   * The score/time HUD is DOM (see ui.js), so it can sit outside the board.
    */
   renderGame(board, now, hoverCandidate = null, hoveredCell = null, draggedLetter = null) {
     this.beginFrame();
     const ctx = this.ctx;
     const colors = this.getThemeColors();
+    const { width, height } = this.layout;
+    const ink = (rgb) => rgb.map((v) => Math.round(v * colors.INK));
 
     // 1. Base background
     ctx.fillStyle = rgbStr(colors.BG);
-    ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+    ctx.fillRect(0, 0, width, height);
 
     const dangerLevel = board.danger_level();
     this.currentDangerLevel = dangerLevel;
     const dangerAlpha = (DANGER_TINT_STRENGTH * dangerLevel) / 255;
     if (dangerAlpha > 0) {
       ctx.fillStyle = rgbaStr(DANGER_TINT_RGB, dangerAlpha);
-      ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+      ctx.fillRect(0, 0, width, height);
     }
 
     const disappearY = board.stack_top_y() - 4;
@@ -317,9 +337,9 @@ export class Renderer {
 
     // 2. Cover area below the gradient
     const underGradientY = disappearY + DELETION_ZONE_HEIGHT;
-    if (underGradientY < SCREEN_H) {
+    if (underGradientY < height) {
       ctx.fillStyle = rgbStr(colors.BG);
-      ctx.fillRect(0, underGradientY, SCREEN_W, SCREEN_H - underGradientY);
+      ctx.fillRect(0, underGradientY, width, height - underGradientY);
     }
 
     // 3. Danger / buffer line
@@ -327,7 +347,7 @@ export class Renderer {
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, BUFFER_LINE_Y);
-    ctx.lineTo(SCREEN_W, BUFFER_LINE_Y);
+    ctx.lineTo(width, BUFFER_LINE_Y);
     ctx.stroke();
 
     // 4. Draw ungrabbed falling letters
@@ -350,7 +370,7 @@ export class Renderer {
 
     // 5. Deletion zone background & Masking gradient
     ctx.fillStyle = rgbStr(colors.BG);
-    ctx.fillRect(0, disappearY, SCREEN_W, DELETION_ZONE_HEIGHT);
+    ctx.fillRect(0, disappearY, width, DELETION_ZONE_HEIGHT);
 
     // Gradient with quadratic falloff (mirrored by the CSS backdrop layer)
     const grad = ctx.createLinearGradient(0, disappearY, 0, disappearY + DELETION_ZONE_HEIGHT);
@@ -359,14 +379,14 @@ export class Renderer {
     }
 
     ctx.fillStyle = grad;
-    ctx.fillRect(0, disappearY, SCREEN_W, DELETION_ZONE_HEIGHT);
+    ctx.fillRect(0, disappearY, width, DELETION_ZONE_HEIGHT);
 
     // 6. Stack disappearance line
     ctx.strokeStyle = rgbaStr(STACK_LINE_RGB, STACK_LINE_ALPHA);
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, disappearY);
-    ctx.lineTo(SCREEN_W, disappearY);
+    ctx.lineTo(width, disappearY);
     ctx.stroke();
 
     // 7. Draw grid cells
@@ -428,7 +448,7 @@ export class Renderer {
 
         // Draw letter in cell
         if (row.cells[c] !== null) {
-          const lColor = letterColor(row.cells[c]);
+          const lColor = row.isLocked(c) ? LOCKED_LETTER_RGB : ink(letterColor(row.cells[c]));
           ctx.fillStyle = rgbStr(lColor);
           ctx.font = `bold 30px ${this.fontFamily}`;
           ctx.textAlign = "center";
@@ -439,7 +459,7 @@ export class Renderer {
           ctx.lineWidth = 3;
           this.drawRoundRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4, 5);
           ctx.stroke();
-          ctx.fillStyle = rgbStr(MULTIPLIER_GLOW_COLOR);
+          ctx.fillStyle = rgbStr(ink(MULTIPLIER_GLOW_COLOR));
           ctx.font = `bold 14px ${this.fontFamily}`;
           ctx.textAlign = "right";
           ctx.fillText(`${row.multiplier_cols.get(c)}x`, rect.x + rect.width - 5, rect.y + 10);
@@ -468,10 +488,12 @@ export class Renderer {
     // 9. Grace period overlay heartbeat pulse
     if (graceAlpha > 0) {
       ctx.fillStyle = rgbaStr(GRACE_TINT_RGB, graceAlpha);
-      ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+      ctx.fillRect(0, 0, width, height);
     }
 
     // 10. Completed word score popups & tier announcements
+    // Under the grid where there is room, otherwise just below the danger line
+    const tierY = height > BOARD_BOTTOM_Y + 125 ? BOARD_BOTTOM_Y + 75 : BUFFER_LINE_Y + 50;
     for (const popup of board.score_popups) {
       const age = now - popup.created_at;
       const progress = age / SCORE_POPUP_MS;
@@ -495,60 +517,20 @@ export class Renderer {
       ctx.textAlign = "center";
       ctx.fillStyle = rgbaStr(colors.SCORE_POPUP_COLOR, popupAlpha);
       ctx.font = `bold 30px ${this.fontFamily}`;
-      ctx.fillText(popupText, Math.round(popup.x), Math.round(popupY));
+      const halfText = ctx.measureText(popupText).width / 2 + 8;
+      const popupX = Math.max(halfText, Math.min(width - halfText, popup.x));
+      ctx.fillText(popupText, Math.round(popupX), Math.round(popupY));
 
-      const tColor = tierColor(popup.tier);
+      const tColor = ink(tierColor(popup.tier));
       ctx.fillStyle = rgbaStr(tColor, popupAlpha);
       ctx.font = `bold 30px ${this.fontFamily}`;
-      ctx.fillText(tierName(popup.tier), SCREEN_W / 2, BOARD_BOTTOM_Y + 75);
+      ctx.fillText(tierName(popup.tier), width / 2, tierY);
 
       if (popup.bingo) {
         ctx.fillStyle = rgbaStr(colors.SCORE_POPUP_COLOR, popupAlpha);
         ctx.font = `bold 46px ${this.fontFamily}`;
-        ctx.fillText("BINGO!", SCREEN_W / 2, BOARD_BOTTOM_Y + 125);
+        ctx.fillText("BINGO!", width / 2, tierY + 50);
       }
-      ctx.restore();
-    }
-
-    // 11. HUD: Score and Time
-    ctx.textAlign = "left";
-    ctx.fillStyle = rgbStr(colors.TEXT_COLOR);
-    ctx.font = `bold 30px ${this.fontFamily}`;
-    ctx.fillText(`Score: ${board.score.toFixed(2)}`, 16, 44);
-
-    const elapsedSeconds = board.elapsed_seconds(now);
-    const displaySeconds = board.mode === "time_attack"
-      ? board.time_remaining_seconds(now)
-      : elapsedSeconds;
-    const minutes = Math.floor(displaySeconds / 60);
-    const seconds = displaySeconds % 60;
-    const timeLabel = board.mode === "time_attack" ? "Time left" : "Time";
-    const timeStr = `${timeLabel}: ${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-
-    ctx.textAlign = "right";
-    const urgent = board.mode === "time_attack" && displaySeconds <= 10;
-    const pulse = urgent ? 0.7 + Math.sin(now / 120) * 0.3 : 1;
-    ctx.globalAlpha = pulse;
-    ctx.fillStyle = urgent ? "rgb(255, 190, 70)" : rgbStr(colors.TEXT_COLOR);
-    ctx.font = `18px ${this.fontFamily}`;
-    ctx.fillText(timeStr, SCREEN_W - 16, 44);
-    ctx.globalAlpha = 1;
-
-    // 12. If Game Over: draw game over text on canvas
-    if (board.game_over) {
-      ctx.save();
-      ctx.textAlign = "center";
-
-      ctx.font = `bold 46px ${this.fontFamily}`;
-      ctx.fillStyle = "rgb(240, 90, 90)";
-      ctx.fillText("GAME OVER", SCREEN_W / 2, SCREEN_H / 2 - 30);
-
-      ctx.font = `bold 30px ${this.fontFamily}`;
-      ctx.fillStyle = rgbStr(colors.TEXT_COLOR);
-      ctx.fillText(`Final score: ${board.score.toFixed(2)}`, SCREEN_W / 2, SCREEN_H / 2 + 20);
-
-      ctx.font = `18px ${this.fontFamily}`;
-      ctx.fillText("R: restart   M: menu   L: leaderboard", SCREEN_W / 2, SCREEN_H / 2 + 95);
       ctx.restore();
     }
   }

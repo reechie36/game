@@ -24,7 +24,7 @@ export class AudioEngine {
     this.currentMusicIndex = -1;
     this.music = new Audio(BACKGROUND_MUSIC_FALLBACK_PATH);
     this.music.loop = false;
-    this.music.preload = "auto";
+    this.music.preload = "none";
     this.music.addEventListener("ended", () => this.playNextMusic());
   }
 
@@ -76,7 +76,7 @@ export class AudioEngine {
   }
 
   async playMusic() {
-    if (this.muted || this.volume <= 0) return;
+    if (this.muted || this.musicVolume <= 0) return;
 
     if (this.currentMusicIndex < 0) {
       this.currentMusicIndex = 0;

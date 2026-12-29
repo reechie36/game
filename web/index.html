@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Shuffall</title>
-  <link rel="stylesheet" href="css/style.css?v=18">
+  <link rel="stylesheet" href="css/style.css?v=19">
   <link rel="icon" type="image/x-icon" href="assets/icon.ico">
   <meta name="description" content="Shuffall is a fast-paced word game where you form words from falling letters. Survive as long as you can in Endless mode or race against the clock in Time Attack mode.">
   <meta name="keywords" content="Shuffall, word game, letter game, endless mode, time attack, vocabulary, spelling, puzzle game">
@@ -16,73 +16,34 @@
     <div id="danger-line-bg" aria-hidden="true"></div>
     <div id="stack-line-bg" aria-hidden="true"></div>
     <div id="game-wrapper">
-      <canvas id="game-canvas" aria-label="Letter Rise game board"></canvas>
-      <div id="start-countdown" class="start-countdown hidden" aria-live="assertive"></div>
-
-      <!-- In-game Action HUD -->
-      <button id="pause-btn-hud" class="pause-btn-hud" style="display: none;">PAUSE (P)</button>
-      <!-- Static control hint. It is pinned to the band of the board below the
-           lowest row (the grid ends at 660/820 of the square), so it can never
-           cover the playfield, and it ignores pointer events. -->
-      <div id="action-bar" style="display: none;">
+      <div id="hud" class="hud">
+        <span id="hud-score" class="hud-score">Score: 0.00</span>
+        <button id="pause-btn-hud" class="pause-btn-hud" type="button">PAUSE<span class="kbd-hint"> (P)</span></button>
+        <span id="hud-time" class="hud-time">Time: 00:00</span>
+      </div>
+      <div id="stage">
+        <canvas id="game-canvas" aria-label="Shuffall game board"></canvas>
+        <div id="start-countdown" class="start-countdown hidden" aria-live="assertive"></div>
+      </div>
+      <!-- Mouse players get the hint line, touch players the confirm button. -->
+      <div id="action-bar">
         <p id="confirm-hint" class="confirm-hint">Tap a word twice or press Space to confirm.</p>
+        <button id="btn-confirm" class="confirm-btn" type="button" disabled>
+          <span class="confirm-label">CONFIRM</span>
+          <span id="confirm-word" class="confirm-word">TAP A WORD</span>
+        </button>
       </div>
+    </div>
 
-      <!-- Menu Overlay -->
-      <div id="menu-overlay" class="overlay">
-        <div class="menu-letter-rain" aria-hidden="true"></div>
-        <div class="overlay-panel">
-          <h1 class="title-large home-title">Shuffall</h1>
-          <form id="menu-name-form" class="name-form">
-            <div class="menu-name-row">
-              <input
-                id="menu-player-name-input"
-                class="input-field"
-                type="text"
-                maxlength="16"
-                placeholder="Your Name"
-                required
-                autocomplete="off"
-                spellcheck="false"
-              />
-              <button type="submit" class="menu-btn">SAVE</button>
-            </div>
-            <p id="menu-name-status" class="hint-text">Enter a name for leaderboard scores.</p>
-          </form>
-          <div class="btn-group">
-            <button id="btn-menu-play" class="menu-btn primary">PLAY</button>
-            <button id="btn-menu-leaderboard" class="menu-btn">LEADERBOARD</button>
-            <button id="btn-menu-settings" class="menu-btn">SETTINGS</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Mode Picker -->
-      <div id="mode-overlay" class="overlay hidden">
-        <div class="menu-letter-rain" aria-hidden="true"></div>
-        <div class="overlay-panel mode-panel">
-          <h2 class="title-large">CHOOSE MODE</h2>
-          <div class="mode-option">
-            <button id="btn-mode-endless" class="menu-btn primary">ENDLESS</button>
-            <p>Survive as long as you can while scoring.</p>
-            <span id="mode-endless-best" class="mode-best">BEST: 0.00</span>
-          </div>
-          <div class="mode-option">
-            <button id="btn-mode-time-attack" class="menu-btn">TIME ATTACK</button>
-            <p>Score as much as possible before 2:00 expires.</p>
-            <span id="mode-time-best" class="mode-best">BEST: 0.00</span>
-          </div>
-          <button id="btn-mode-back" class="menu-btn">BACK</button>
-        </div>
-      </div>
-
-      <!-- Name Entry Overlay -->
-      <div id="name-overlay" class="overlay hidden">
-        <div class="overlay-panel">
-          <h2 class="title-large" style="font-size: 26px;">Choose Display Name</h2>
-          <form id="name-form" style="width: 100%; display: flex; flex-direction: column; align-items: center;">
+    <!-- Menu Overlay -->
+    <div id="menu-overlay" class="overlay">
+      <div class="menu-letter-rain" aria-hidden="true"></div>
+      <div class="overlay-panel">
+        <h1 class="title-large home-title">Shuffall</h1>
+        <form id="menu-name-form" class="name-form">
+          <div class="menu-name-row">
             <input
-              id="player-name-input"
+              id="menu-player-name-input"
               class="input-field"
               type="text"
               maxlength="16"
@@ -91,112 +52,174 @@
               autocomplete="off"
               spellcheck="false"
             />
-            <p class="hint-text">1–16 characters; public display name</p>
-            <div class="btn-group">
-              <button type="submit" class="menu-btn primary">CONTINUE</button>
-              <button id="btn-name-cancel" type="button" class="menu-btn">CANCEL</button>
-            </div>
-          </form>
+            <button type="submit" class="menu-btn">SAVE</button>
+          </div>
+          <p id="menu-name-status" class="hint-text">Enter a name for leaderboard scores.</p>
+        </form>
+        <div class="btn-group">
+          <button id="btn-menu-play" class="menu-btn primary">PLAY</button>
+          <button id="btn-menu-howto" class="menu-btn">HOW TO PLAY</button>
+          <button id="btn-menu-leaderboard" class="menu-btn">LEADERBOARD</button>
+          <button id="btn-menu-settings" class="menu-btn">SETTINGS</button>
         </div>
       </div>
-
-      <!-- Settings Overlay -->
-      <div id="settings-overlay" class="overlay hidden">
-        <div class="menu-letter-rain" aria-hidden="true"></div>
-        <div class="overlay-panel">
-          <h2 class="title-large">SETTINGS</h2>
-          <p id="settings-name-display" class="subtitle" style="color: var(--accent-gold);"></p>
-          <div class="btn-group">
-            <button id="btn-settings-edit-name" class="menu-btn">EDIT DISPLAY NAME</button>
-            <button id="btn-settings-public" class="menu-btn">GLOBAL SCORES: ON</button>
-            <label class="setting-row" for="theme-select">
-              <span>COLOR THEME</span>
-              <select id="theme-select" class="theme-select">
-                <option value="default">Default</option>
-                <option value="gruvbox-dark">Gruvbox Dark</option>
-                <option value="gruvbox-light">Gruvbox Light</option>
-              </select>
-            </label>
-            <div class="setting-row">
-              <div class="volume-container">
-                <span id="volume-label" style="font-size: 14px; min-width: 90px;">SOUND: 75%</span>
-                <input id="volume-slider" class="volume-slider" type="range" min="0" max="1" step="0.05" value="0.75" />
-              </div>
-            </div>
-            <div class="setting-row">
-              <div class="volume-container">
-                <span id="music-volume-label" style="font-size: 14px; min-width: 90px;">MUSIC: 75%</span>
-                <input id="music-volume-slider" class="volume-slider" type="range" min="0" max="1" step="0.05" value="0.75" />
-              </div>
-            </div>
-            <button id="btn-settings-mute" class="menu-btn">MUTE SOUND</button>
-            <button id="btn-settings-back" class="menu-btn primary" style="margin-top: 10px;">BACK</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Leaderboard Overlay -->
-      <div id="leaderboard-overlay" class="overlay hidden">
-        <div class="menu-letter-rain" aria-hidden="true"></div>
-        <div class="overlay-panel" style="max-width: 680px;">
-          <h2 class="title-large" style="font-size: 28px; margin-bottom: 16px;">GLOBAL LEADERBOARD</h2>
-          <div class="leaderboard-tabs" role="tablist" aria-label="Leaderboard mode">
-            <button id="btn-leaderboard-endless" class="menu-btn primary" role="tab">ENDLESS</button>
-            <button id="btn-leaderboard-time" class="menu-btn" role="tab">TIME ATTACK</button>
-          </div>
-          <div class="leaderboard-table-container">
-            <div id="leaderboard-status" class="loading-text">Loading...</div>
-            <table id="leaderboard-table" class="leaderboard-table" style="display: none;">
-              <thead>
-                <tr>
-                  <th>RANK</th>
-                  <th>PLAYER</th>
-                  <th>SCORE</th>
-                  <th>RAREST WORD</th>
-                  <th>WORD PTS</th>
-                </tr>
-              </thead>
-              <tbody id="leaderboard-body"></tbody>
-            </table>
-          </div>
-          <button id="btn-leaderboard-back" class="menu-btn primary" style="max-width: 280px;">BACK</button>
-        </div>
-      </div>
-
-      <!-- Pause Overlay -->
-      <div id="pause-overlay" class="overlay hidden">
-        <div class="overlay-panel">
-          <h2 class="title-large">PAUSED</h2>
-          <p class="subtitle" style="font-size: 15px; color: #aaa; margin-bottom: 24px;">Press P to resume</p>
-          <div class="btn-group">
-            <button id="btn-pause-resume" class="menu-btn primary">RESUME</button>
-            <button id="btn-pause-restart" class="menu-btn">RESTART</button>
-            <button id="btn-pause-settings" class="menu-btn">SETTINGS</button>
-            <button id="btn-pause-menu" class="menu-btn">MAIN MENU</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Game Over Overlay -->
-      <div id="gameover-overlay" class="overlay hidden">
-        <div class="overlay-panel">
-          <h2 id="gameover-title" class="title-large" style="color: var(--danger-color);">GAME OVER</h2>
-          <p id="gameover-score" class="subtitle" style="font-size: 24px; margin-bottom: 8px;">Final Score: 0.00</p>
-          <p id="gameover-time" class="subtitle" style="font-size: 16px; color: var(--accent-gold);">Time survived: 00:00</p>
-          <p id="gameover-best" class="subtitle" style="font-size: 16px; color: var(--accent-gold); display: none;">NEW PERSONAL BEST!</p>
-          <p id="gameover-rank" class="hint-text" style="font-size: 16px; color: var(--accent-gold); margin-bottom: 20px;"></p>
-          <div class="btn-group">
-            <button id="btn-gameover-restart" class="menu-btn primary">PLAY AGAIN (R)</button>
-            <button id="btn-gameover-leaderboard" class="menu-btn">LEADERBOARD (L)</button>
-            <button id="btn-gameover-menu" class="menu-btn">MAIN MENU (M)</button>
-          </div>
-        </div>
-      </div>
-
     </div>
+
+    <!-- Mode Picker -->
+    <div id="mode-overlay" class="overlay hidden">
+      <div class="menu-letter-rain" aria-hidden="true"></div>
+      <div class="overlay-panel mode-panel">
+        <h2 class="title-large">CHOOSE MODE</h2>
+        <div class="mode-option">
+          <button id="btn-mode-endless" class="menu-btn primary">ENDLESS</button>
+          <p>Survive as long as you can while scoring.</p>
+          <span id="mode-endless-best" class="mode-best">BEST: 0.00</span>
+        </div>
+        <div class="mode-option">
+          <button id="btn-mode-time-attack" class="menu-btn">TIME ATTACK</button>
+          <p>Score as much as possible before 2:00 expires.</p>
+          <span id="mode-time-best" class="mode-best">BEST: 0.00</span>
+        </div>
+        <button id="btn-mode-back" class="menu-btn">BACK</button>
+      </div>
+    </div>
+
+    <!-- How To Play Overlay -->
+    <div id="howto-overlay" class="overlay hidden">
+      <div class="menu-letter-rain" aria-hidden="true"></div>
+      <div class="overlay-panel">
+        <h2 class="title-large">HOW TO PLAY</h2>
+        <ol class="howto-list">
+          <li><strong>Drag</strong> falling letters into the grid to spell words of up to 7 letters.</li>
+          <li><strong>Confirm</strong> a word by tapping it twice<span class="kbd-hint"> or pressing Space</span><span class="touch-hint"> or with the Confirm button</span>.</li>
+          <li><strong>Score all 7 cells</strong> of a row to clear it. Rarer words score more.</li>
+          <li>Wrong words <strong>lock red</strong>. Score a word right next to them to unlock.</li>
+          <li>New rows push up from below. Don't stay above the <strong>red line</strong> for 10 seconds!</li>
+        </ol>
+        <button id="btn-howto-ok" class="menu-btn primary">GOT IT</button>
+      </div>
+    </div>
+
+    <!-- Name Entry Overlay -->
+    <div id="name-overlay" class="overlay hidden">
+      <div class="overlay-panel">
+        <h2 class="title-large" style="font-size: 26px;">Choose Display Name</h2>
+        <form id="name-form" style="width: 100%; display: flex; flex-direction: column; align-items: center;">
+          <input
+            id="player-name-input"
+            class="input-field"
+            type="text"
+            maxlength="16"
+            placeholder="Your Name"
+            required
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <p id="name-hint" class="hint-text">1–16 characters; public display name</p>
+          <div class="btn-group">
+            <button type="submit" class="menu-btn primary">CONTINUE</button>
+            <button id="btn-name-cancel" type="button" class="menu-btn">CANCEL</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Settings Overlay -->
+    <div id="settings-overlay" class="overlay hidden">
+      <div class="menu-letter-rain" aria-hidden="true"></div>
+      <div class="overlay-panel">
+        <h2 class="title-large">SETTINGS</h2>
+        <p id="settings-name-display" class="subtitle" style="color: var(--accent-gold);"></p>
+        <div class="btn-group">
+          <button id="btn-settings-edit-name" class="menu-btn">EDIT DISPLAY NAME</button>
+          <button id="btn-settings-public" class="menu-btn">GLOBAL SCORES: ON</button>
+          <label class="setting-row" for="theme-select">
+            <span>COLOR THEME</span>
+            <select id="theme-select" class="theme-select">
+              <option value="default">Default</option>
+              <option value="gruvbox-dark">Gruvbox Dark</option>
+              <option value="gruvbox-light">Gruvbox Light</option>
+            </select>
+          </label>
+          <div class="setting-row">
+            <div class="volume-container">
+              <span id="volume-label" style="font-size: 14px; min-width: 90px;">SOUND: 75%</span>
+              <input id="volume-slider" class="volume-slider" type="range" min="0" max="1" step="0.05" value="0.75" />
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="volume-container">
+              <span id="music-volume-label" style="font-size: 14px; min-width: 90px;">MUSIC: 75%</span>
+              <input id="music-volume-slider" class="volume-slider" type="range" min="0" max="1" step="0.05" value="0.75" />
+            </div>
+          </div>
+          <button id="btn-settings-mute" class="menu-btn">MUTE SOUND</button>
+          <button id="btn-settings-back" class="menu-btn primary" style="margin-top: 10px;">BACK</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Leaderboard Overlay -->
+    <div id="leaderboard-overlay" class="overlay hidden">
+      <div class="menu-letter-rain" aria-hidden="true"></div>
+      <div class="overlay-panel" style="max-width: 680px;">
+        <h2 class="title-large" style="font-size: 28px; margin-bottom: 16px;">GLOBAL LEADERBOARD</h2>
+        <div class="leaderboard-tabs" role="tablist" aria-label="Leaderboard mode">
+          <button id="btn-leaderboard-endless" class="menu-btn primary" role="tab">ENDLESS</button>
+          <button id="btn-leaderboard-time" class="menu-btn" role="tab">TIME ATTACK</button>
+        </div>
+        <div class="leaderboard-table-container">
+          <div id="leaderboard-status" class="loading-text">Loading...</div>
+          <table id="leaderboard-table" class="leaderboard-table" style="display: none;">
+            <thead>
+              <tr>
+                <th>RANK</th>
+                <th>PLAYER</th>
+                <th>SCORE</th>
+                <th>RAREST WORD</th>
+                <th>WORD PTS</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-body"></tbody>
+          </table>
+        </div>
+        <button id="btn-leaderboard-back" class="menu-btn primary" style="max-width: 280px;">BACK</button>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay" class="overlay hidden">
+      <div class="overlay-panel">
+        <h2 class="title-large">PAUSED</h2>
+        <p class="subtitle" style="font-size: 15px; color: #aaa; margin-bottom: 24px;">Your game is waiting.</p>
+        <div class="btn-group">
+          <button id="btn-pause-resume" class="menu-btn primary">RESUME</button>
+          <button id="btn-pause-restart" class="menu-btn">RESTART</button>
+          <button id="btn-pause-settings" class="menu-btn">SETTINGS</button>
+          <button id="btn-pause-menu" class="menu-btn">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameover-overlay" class="overlay hidden">
+      <div class="overlay-panel">
+        <h2 id="gameover-title" class="title-large" style="color: var(--danger-color);">GAME OVER</h2>
+        <p id="gameover-score" class="subtitle" style="font-size: 24px; margin-bottom: 8px;">Final Score: 0.00</p>
+        <p id="gameover-time" class="subtitle" style="font-size: 16px; color: var(--accent-gold);">Time survived: 00:00</p>
+        <p id="gameover-best" class="subtitle" style="font-size: 16px; color: var(--accent-gold); display: none;">NEW PERSONAL BEST!</p>
+        <p id="gameover-rank" class="hint-text" style="font-size: 16px; color: var(--accent-gold); margin-bottom: 20px;"></p>
+        <div class="btn-group">
+          <button id="btn-gameover-restart" class="menu-btn primary">PLAY AGAIN<span class="kbd-hint">&nbsp;(R)</span></button>
+          <button id="btn-gameover-leaderboard" class="menu-btn">LEADERBOARD<span class="kbd-hint">&nbsp;(L)</span></button>
+          <button id="btn-gameover-menu" class="menu-btn">MAIN MENU<span class="kbd-hint">&nbsp;(M)</span></button>
+        </div>
+      </div>
+    </div>
+
   </div>
 
   <script src="env.js"></script>
-  <script type="module" src="src/main.js?v=16"></script>
+  <script type="module" src="src/main.js?v=17"></script>
 </body>
 </html>

@@ -6,7 +6,6 @@
 import {
   BINGO_BONUS_MULTIPLIER,
   BOARD_BOTTOM_Y,
-  BOARD_LEFT,
   BUFFER_LINE_Y,
   CELL,
   CELL_GAP,
@@ -24,16 +23,16 @@ import {
   ROW_GROWTH_INTERVAL_MS,
   ROW_GROWTH_INTERVAL_STEP_MS,
   GAME_MODES,
+  LAYOUTS,
   ROW_HOLD_MS,
   ROW_LEN,
   SCORE_POPUP_MS,
   SCREEN_H,
-  SCREEN_W,
   SPAWN_INTERVAL_MS,
   SPAWN_INTERVAL_STEP_MS,
   SPAWN_Y,
   TIER_MULTIPLIERS,
-} from "./config.js?v=2";
+} from "./config.js";
 import {
   LETTER_POINTS,
   randomLetter,
@@ -117,7 +116,8 @@ export class ScorePopup {
  * Main game board managing stack rows, falling letters, timers, and score.
  */
 export class Board {
-  constructor(now = 0, mode = "endless") {
+  constructor(now = 0, mode = "endless", layout = LAYOUTS.square) {
+    this.layout = layout;
     this.mode = GAME_MODES[mode] ? mode : "endless";
     this.mode_config = GAME_MODES[this.mode];
     this.rows = [new Row()]; // start with one open row at the bottom
@@ -140,6 +140,14 @@ export class Board {
   }
 
   // -- geometry -----------------------------------------------------
+
+  /** Switch screen shape mid-game (e.g. phone rotation). */
+  set_layout(layout) {
+    if (layout === this.layout) return;
+    const ratio = layout.width / this.layout.width;
+    for (const fl of this.falling) fl.x *= ratio;
+    this.layout = layout;
+  }
 
   /**
    * Top y-coordinate of row idx (0 = bottom).
@@ -168,7 +176,7 @@ export class Board {
    * Bounding box of a cell in row_idx, col.
    */
   cell_rect(row_idx, col) {
-    const x = BOARD_LEFT + col * (CELL + CELL_GAP);
+    const x = this.layout.boardLeft + col * (CELL + CELL_GAP);
     const y = this.row_top_y(row_idx);
     return { x, y, width: CELL, height: CELL };
   }
@@ -234,7 +242,7 @@ export class Board {
     if (now - this.last_spawn < this.spawn_interval(now)) return;
     this.last_spawn = now;
     const minX = Math.floor(CELL / 2);
-    const maxX = SCREEN_W - Math.floor(CELL / 2);
+    const maxX = this.layout.width - Math.floor(CELL / 2);
     const x = Math.floor(Math.random() * (maxX - minX + 1)) + minX;
     this.falling.push(new FallingLetter(randomLetter(), x, SPAWN_Y));
   }
@@ -247,7 +255,7 @@ export class Board {
     if (Math.random() >= MULTIPLIER_SPAWN_CHANCE) return;
     const value = Math.random() < 0.7 ? 2 : 3;
     const minX = Math.floor(CELL / 2);
-    const maxX = SCREEN_W - Math.floor(CELL / 2);
+    const maxX = this.layout.width - Math.floor(CELL / 2);
     const x = Math.floor(Math.random() * (maxX - minX + 1)) + minX;
     this.falling.push(new MultiplierToken(value, x, SPAWN_Y));
   }
@@ -285,8 +293,8 @@ export class Board {
             second.y += push_y / 2;
           }
 
-          first.x = Math.max(FALLING_RADIUS, Math.min(SCREEN_W - FALLING_RADIUS, first.x));
-          second.x = Math.max(FALLING_RADIUS, Math.min(SCREEN_W - FALLING_RADIUS, second.x));
+          first.x = Math.max(FALLING_RADIUS, Math.min(this.layout.width - FALLING_RADIUS, first.x));
+          second.x = Math.max(FALLING_RADIUS, Math.min(this.layout.width - FALLING_RADIUS, second.x));
         }
       }
     }
@@ -440,7 +448,7 @@ export class Board {
           points,
           tier,
           bingo,
-          BOARD_LEFT + ((start + end + 1) * CELL + (start + end) * CELL_GAP) / 2,
+          this.layout.boardLeft + ((start + end + 1) * CELL + (start + end) * CELL_GAP) / 2,
           this.row_top_y(row_index) + CELL / 2,
           now,
           multiplier_values

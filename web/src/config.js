@@ -12,6 +12,16 @@ export const CELL_GAP = 6;
 export const BOARD_LEFT = Math.floor((SCREEN_W - (ROW_LEN * CELL + (ROW_LEN - 1) * CELL_GAP)) / 2); // 168
 export const BOARD_BOTTOM_Y = 660; // bottom of lowest row (row index 0)
 
+// Visible board area per screen shape. Physics is vertical and shared by all of
+// them; "square" is the reference layout used by the Python edition.
+const GRID_W = ROW_LEN * CELL + (ROW_LEN - 1) * CELL_GAP;
+const COMPACT_H = BOARD_BOTTOM_Y + 16; // drops the empty band under the grid
+export const LAYOUTS = {
+  square: { name: "square", width: SCREEN_W, height: SCREEN_H, boardLeft: BOARD_LEFT },
+  portrait: { name: "portrait", width: 512, height: COMPACT_H, boardLeft: (512 - GRID_W) / 2 },
+  landscape: { name: "landscape", width: SCREEN_W, height: COMPACT_H, boardLeft: BOARD_LEFT },
+};
+
 export const BUFFER_LINE_Y = 106; // top edge of danger zone that triggers grace period
 export const SPAWN_Y = 20;
 

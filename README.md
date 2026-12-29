@@ -32,6 +32,13 @@ You can also serve it with:
 python3 -m http.server 8080
 ```
 
+Run the tests (the smoke test needs Node 22+ and Chrome or Chromium):
+
+```bash
+npm test        # game rules, checked against the Python edition
+npm run smoke   # plays the real page in headless Chrome
+```
+
 ### Desktop version
 
 ```bash

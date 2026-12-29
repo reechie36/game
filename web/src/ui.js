@@ -3,7 +3,9 @@
  */
 
 import { calculateWordScore, WORD_TIERS } from "./data.js";
-import { BINGO_BONUS_MULTIPLIER, GAME_MODES, ROW_LEN } from "./config.js?v=2";
+import { BINGO_BONUS_MULTIPLIER, GAME_MODES, ROW_LEN } from "./config.js";
+
+const NAME_RULES = "1–16 characters; public display name";
 
 export class UIManager {
   constructor(options = {}) {
@@ -13,6 +15,10 @@ export class UIManager {
     this.onLeaderboard = options.onLeaderboard || (() => {});
     this.onLeaderboardModeSelect = options.onLeaderboardModeSelect || (() => {});
     this.onSettings = options.onSettings || (() => {});
+    this.onHowto = options.onHowto || (() => {});
+    this.onHowtoDone = options.onHowtoDone || (() => {});
+    this.onEditName = options.onEditName || (() => {});
+    this.onConfirm = options.onConfirm || (() => {});
     this.onNameSubmit = options.onNameSubmit || (() => {});
     this.onNameCancel = options.onNameCancel || (() => {});
     this.onPublicToggle = options.onPublicToggle || (() => {});
@@ -40,7 +46,14 @@ export class UIManager {
     this.pauseOverlay = document.getElementById("pause-overlay");
     this.gameoverOverlay = document.getElementById("gameover-overlay");
 
-    this.actionBar = document.getElementById("action-bar");
+    this.btnConfirm = document.getElementById("btn-confirm");
+    this.confirmWord = document.getElementById("confirm-word");
+    this.hudScore = document.getElementById("hud-score");
+    this.hudTime = document.getElementById("hud-time");
+    this.howtoOverlay = document.getElementById("howto-overlay");
+    this.btnMenuHowto = document.getElementById("btn-menu-howto");
+    this.btnHowtoOk = document.getElementById("btn-howto-ok");
+    this.nameHint = document.getElementById("name-hint");
     this.confirmHint = document.getElementById("confirm-hint");
     this.pauseBtnHud = document.getElementById("pause-btn-hud");
     this.startCountdown = document.getElementById("start-countdown");
@@ -124,8 +137,11 @@ export class UIManager {
     this.btnNameCancel.addEventListener("click", () => this.onNameCancel());
 
     this.btnSettingsEditName.addEventListener("click", () => {
-      this.promptName("settings", this.playerNameInput.value);
+      this.onEditName();
     });
+    this.btnMenuHowto.addEventListener("click", () => this.onHowto());
+    this.btnHowtoOk.addEventListener("click", () => this.onHowtoDone());
+    this.btnConfirm.addEventListener("click", () => this.onConfirm());
     this.btnSettingsPublic.addEventListener("click", () => this.onPublicToggle());
     this.themeSelect.addEventListener("change", (e) => this.onThemeChange(e.target.value));
     this.volumeSlider.addEventListener("input", (e) => {
@@ -164,6 +180,7 @@ export class UIManager {
     const overlays = [
       this.menuOverlay,
       this.modeOverlay,
+      this.howtoOverlay,
       this.nameOverlay,
       this.settingsOverlay,
       this.leaderboardOverlay,
@@ -172,9 +189,7 @@ export class UIManager {
     ];
     overlays.forEach((o) => o?.classList.add("hidden"));
 
-    const isPlaying = state === "playing";
-    this.actionBar.style.display = isPlaying ? "flex" : "none";
-    this.pauseBtnHud.style.display = isPlaying ? "block" : "none";
+    this.appContainer?.classList.toggle("is-playing", state === "playing");
     this.startCountdown.classList.toggle("hidden", state !== "countdown");
 
     switch (state) {
@@ -183,6 +198,9 @@ export class UIManager {
         break;
       case "mode_picker":
         this.modeOverlay?.classList.remove("hidden");
+        break;
+      case "howto":
+        this.howtoOverlay?.classList.remove("hidden");
         break;
       case "name_entry":
         this.nameOverlay?.classList.remove("hidden");
@@ -206,13 +224,36 @@ export class UIManager {
     }
   }
 
-  setSettingsInGame(isInGame) {
-    this.settingsOverlay?.classList.toggle("in-game", isInGame);
+  /** `hint` explains why we ask; `cancelLabel` what declining does. */
+  promptName(currentName = "", hint = NAME_RULES, cancelLabel = "CANCEL") {
+    this.playerNameInput.value = currentName;
+    this.nameHint.textContent = hint;
+    this.nameHint.classList.remove("warning");
+    this.btnNameCancel.textContent = cancelLabel;
+    this.showState("name_entry");
   }
 
-  promptName(returnTo, currentName = "") {
-    this.playerNameInput.value = currentName;
-    this.showState("name_entry");
+  showNameError() {
+    this.nameHint.textContent = "Please choose a different name.";
+    this.nameHint.classList.add("warning");
+  }
+
+  setLayout({ layout, width, height }) {
+    const el = this.appContainer;
+    for (const name of ["square", "portrait", "landscape"]) {
+      el.classList.toggle(`layout-${name}`, name === layout.name);
+    }
+    el.style.setProperty("--stage-w", `${width}px`);
+    el.style.setProperty("--stage-h", `${height}px`);
+  }
+
+  /** Called every frame; only touches the DOM when the text changes. */
+  updateHud(board, now) {
+    const timed = board.mode === "time_attack";
+    const seconds = timed ? board.time_remaining_seconds(now) : board.elapsed_seconds(now);
+    setText(this.hudScore, `Score: ${board.score.toFixed(2)}`);
+    setText(this.hudTime, `${timed ? "Left" : "Time"}: ${formatDuration(seconds)}`);
+    this.hudTime.classList.toggle("urgent", timed && seconds <= 10 && !board.game_over);
   }
 
   updateSettingsUI(profile) {
@@ -243,16 +284,13 @@ export class UIManager {
     this.modeTimeBest.textContent = `BEST: ${(personalBests.time_attack ?? 0).toFixed(2)}`;
   }
 
-  /**
-   * The in-game hint is a single static line, so a candidate run only brightens
-   * it. Confirming is a double tap on the run or the Space key, both handled by
-   * InputHandler — there is no on-screen confirm button.
-   */
-  setSegmentCandidate(candidate) {
-    this.confirmHint.classList.toggle(
-      "has-candidate",
-      Boolean(candidate && candidate.word)
-    );
+  /** Show the word Space / Confirm would act on ("" when there is none). */
+  setCandidateWord(word) {
+    if (word === this.candidateWord) return;
+    this.candidateWord = word;
+    this.confirmHint.classList.toggle("has-candidate", Boolean(word));
+    this.btnConfirm.disabled = !word;
+    this.confirmWord.textContent = word ? word.toUpperCase() : "TAP A WORD";
   }
 
   setCountdown(seconds) {
@@ -346,6 +384,10 @@ export class UIManager {
     this.btnLeaderboardEndless.classList.toggle("primary", !isTimeAttack);
     this.btnLeaderboardTime.classList.toggle("primary", isTimeAttack);
   }
+}
+
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
 }
 
 function formatDuration(seconds) {

@@ -7,6 +7,7 @@
     "dev": "node web/tools/dev_server.mjs",
     "build": "node web/tools/generate_env.mjs",
     "test": "node web/tools/test_parity.mjs",
+    "smoke": "node web/tools/smoke.mjs",
     "start": "node web/tools/dev_server.mjs"
   },
   "keywords": ["game", "word-game", "canvas", "web-audio", "pygame"],

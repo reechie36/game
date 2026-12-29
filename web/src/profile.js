@@ -64,6 +64,7 @@ export class ProfileManager {
       sound_volume: typeof data.sound_volume === "number" ? data.sound_volume : 0.75,
       music_volume: typeof data.music_volume === "number" ? data.music_volume : 0.75,
       sound_muted: typeof data.sound_muted === "boolean" ? data.sound_muted : false,
+      seen_howto: data.seen_howto === true,
       theme: THEMES.has(data.theme) ? data.theme : "default",
     };
   }
@@ -104,6 +105,11 @@ export class ProfileManager {
 
   setMusicVolume(volume) {
     this.profile.music_volume = Math.max(0, Math.min(1, volume));
+    this.save();
+  }
+
+  markHowtoSeen() {
+    this.profile.seen_howto = true;
     this.save();
   }
 
