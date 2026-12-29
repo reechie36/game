@@ -499,7 +499,7 @@ const scenarios = {
       const { profile } = new shuffall.profileManager.constructor();
       return JSON.stringify([profile.personal_bests, profile.past_bests, profile.player_name]);
     })()`);
-    assert(bests === '[{"endless":0,"time_attack":50},{"1":763},"tester"]', `season change broke the profile: ${bests}`);
+    assert(bests === '[{"endless":0,"time_attack":50,"daily":0},{"1":763},"tester"]', `season change broke the profile: ${bests}`);
   }],
 
   "word book: collect, browse, hints, sets, backup": [PHONE, async (p) => {
@@ -569,6 +569,106 @@ const scenarios = {
     await p.cdp.send("Page.reload");
     await sleep(300);
     await retry(() => p.eval("Boolean(window.shuffall) && shuffall.wordBook.words.has('zebra')"), "book to survive a reload");
+  }],
+
+  "daily: one ranked try, practice, streak, share": [PHONE, async (p) => {
+    const text = (id) => p.eval(`document.getElementById("${id}").textContent`);
+    await p.eval(`import("/web/src/config.js").then(({ SUPABASE_CONFIG }) => {
+      Object.assign(SUPABASE_CONFIG, { url: "http://leaderboard.test", anonKey: "k" });
+      window.posts = []; window.queries = [];
+      const real = window.fetch;
+      window.fetch = async (url, options = {}) => {
+        if (!String(url).startsWith("http://leaderboard.test")) return real(url, options);
+        if (options.method === "POST") { posts.push(JSON.parse(options.body)); return Response.json(5); }
+        queries.push(decodeURIComponent(url));
+        const me = shuffall.profileManager.profile.client_id;
+        return Response.json([{ player_name: "Ann", score: 50, rarest_word_found: "quiz", client_id: "x" }, { player_name: "tester", score: 5, rarest_word_found: "cat", client_id: me }]);
+      };
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.shared = t; } } });
+      Object.defineProperty(navigator, "share", { value: undefined });
+      shuffall.profileManager.setPlayerName("tester"); shuffall.profileManager.markHowtoSeen();
+      const day = Math.floor(Date.now() / 86400000);
+      shuffall.profileManager.profile.streak = { count: 2, last: day - 1 };
+      shuffall.switchState("settings"); shuffall.switchState("menu");
+    })`);
+    const day = Math.floor(Date.now() / 86400000);
+    assert((await text("menu-daily-status")) === "Keep your 2 day streak", await text("menu-daily-status"));
+    await p.shot("daily-menu");
+
+    // The leaderboard must not give today's words away
+    await p.eval(`shuffall.handleOpenLeaderboard("daily")`);
+    await retry(async () => (await text("leaderboard-body")).includes("Ann"), "daily scores");
+    assert(!(await text("leaderboard-body")).includes("quiz"), "rarest words are hidden before playing");
+    assert((await p.eval("queries.at(-1)")).includes(`day=eq.${new Date(day * 86400000).toISOString().slice(0, 10)}`), "asks for today");
+    await p.click("btn-leaderboard-season");
+    await retry(async () => (await text("leaderboard-body")).includes("quiz"), "yesterday's words are fine");
+
+    await p.eval(`shuffall.switchState("menu")`);
+    await p.click("btn-menu-daily");
+    await p.shot("daily-start");
+    assert((await text("btn-daily-play")) === "START RANKED RUN", "ranked first");
+    const run = async (words) => {
+      await p.eval(`shuffall.countdownEnd = 0; 0`);
+      await retry(async () => (await p.state()) === "playing", "daily game");
+      await p.eval(`(() => { const b = shuffall.board; b.word_log = ${JSON.stringify(words)}; b.words_made = b.word_log.length; b.score = 5;
+        b.ended_at = performance.now(); b.game_over = true; b.end_reason = "stack"; shuffall.handleGameOver(); if (shuffall.state === "ending") shuffall.finishGame(); })()`);
+      await sleep(150);
+    };
+    await p.click("btn-daily-play");
+    assert(await p.eval("shuffall.profileManager.canPlayRanked(" + day + ")"), "the countdown must not use the try");
+    await run([{ word: "cat", points: 5, multipliers: [] }]);
+    await retry(async () => (await text("gameover-rank")) === "Daily Rank: #2", "daily rank");
+    const sent = JSON.parse(await p.eval("JSON.stringify(posts)"));
+    assert(sent.length === 1 && sent[0].p_mode === "daily" && sent[0].p_season === day, "posts the day");
+    await p.shot("daily-results");
+    await p.click("btn-gameover-share");
+    const shared = await p.eval("window.shared");
+    assert(shared.includes("5 points, 1 word, #2 so far") && shared.includes("🟥1") && shared.includes("3 day streak"), shared);
+    assert(!/cat/i.test(shared), "no spoilers");
+
+    await p.click("btn-gameover-restart");
+    await run([{ word: "dog", points: 5, multipliers: [] }]);
+    assert((await p.eval("posts.length")) === 1, "practice must not be posted");
+    assert((await text("gameover-rank")) === "Practice run. Your ranked score is 5.", await text("gameover-rank"));
+    assert(await p.eval(`document.getElementById("btn-gameover-share").hidden`), "no share for practice");
+    await p.eval(`shuffall.switchState("menu")`);
+    assert((await text("menu-daily-status")) === "Today: 5, #2", await text("menu-daily-status"));
+    await p.click("btn-menu-daily");
+    await p.shot("daily-done");
+
+    // A new day; leaving midway uses the try, finishing practice keeps the streak
+    await p.eval(`(() => { const pr = shuffall.profileManager.profile; pr.daily.day -= 1; pr.streak.last -= 1; shuffall.openDaily(); })()`);
+    await p.click("btn-daily-play");
+    await p.eval(`shuffall.countdownEnd = 0; 0`);
+    await retry(async () => (await p.state()) === "playing", "second day");
+    await p.eval("shuffall.pauseGame()");
+    assert((await text("pause-note")).includes("ranked run"), "pause should warn");
+    await p.click("btn-pause-menu");
+    assert((await text("menu-daily-status")).includes("Ranked try used"), "try is used");
+    const saved = JSON.parse(await p.eval(`localStorage.getItem("letter_rise_profile")`));
+    assert(saved.daily.day === day && !saved.daily.done && saved.streak.count === 3, "try is remembered");
+    await p.click("btn-menu-daily");
+    await p.click("btn-daily-play");
+    await run([]);
+    assert((await p.eval("shuffall.profileManager.streak(" + day + ")")) === 4, "practice keeps the streak");
+
+    // Same letters at any frame rate and on any screen
+    const same = await p.eval(`Promise.all([import("/web/src/board.js"), import("/web/src/config.js")]).then(([{ Board }, { LAYOUTS }]) => {
+      const play = (layout, step, first) => {
+        const b = new Board(0, "daily", layout, ${day}), out = [];
+        const push = b.falling.push;
+        for (let t = 0; t < 119000 && !b.game_over; t += step) {
+          b.update(step / 1000, t);
+          for (const f of b.falling) if (!f.seen) { f.seen = true; if (f.letter) out.push(f.letter); }
+          b.falling = b.falling.slice(-first);
+          b.rows.length = 1;
+        }
+        return out.join("");
+      };
+      const a = play(LAYOUTS.square, 16, 14), c = play(LAYOUTS.portrait, 33, 3);
+      return a.length > 150 && c.length > 150 && (a.startsWith(c) || c.startsWith(a));
+    })`);
+    assert(same, "letters must not depend on the device");
   }],
 
   "learning: results, better words, meanings": [PHONE, async (p) => {

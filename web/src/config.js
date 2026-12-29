@@ -65,6 +65,12 @@ export const GAME_MODES = {
     row_growth_interval_ms: 9000,
   },
 };
+// Time Attack rules with letters from daily.js
+GAME_MODES.daily = {
+  ...GAME_MODES.time_attack,
+  label: "DAILY CHALLENGE",
+  description: "Two minutes, the same letters for everyone.",
+};
 export const ROW_HOLD_MS = 300;
 export const ROW_FLICKER_MS = 200;
 export const SCORE_POPUP_MS = 900;

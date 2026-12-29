@@ -362,7 +362,8 @@ create table if not exists private.letter_budget (
 truncate private.letter_budget;
 insert into private.letter_budget values
   ('endless', 2, '{ 14,26,38,50,63,75,88,100,113,126,139,153,166,180,193,207,221,235,250,264,279,294,309,324,339,355,370,386,402,419,435,452,468,485,503,520,538,556,574,593,611,630,649,669,689,709,729,750,771,792,813,834,856,878,900,922,945,968,991,1014,1037,1061,1084,1108,1133,1157,1182,1207,1233,1258,1284,1310,1337,1363,1389,1416,1442,1468,1494,1521,1547,1573,1600,1626,1652,1679,1705,1731,1758,1784,1810,1837,1863,1889,1916,1942,1968,1994,2021,2047,2073,2100,2126,2152,2179,2205,2231,2258,2284,2310,2337,2363,2389,2416,2442,2468,2494,2521,2547,2573,2600,2626,2652,2679,2705,2731,2758,2784,2810,2837,2863,2889,2916,2942,2968,2994,3021,3047,3073,3100,3126,3152,3179,3205,3231,3258,3284,3310,3337,3363,3389,3416,3442,3468,3494,3521,3547,3573,3600,3626,3652,3679,3705,3731,3758,3784,3810,3837,3863,3889,3916,3942,3968,3994,4021,4047,4073,4100,4126,4152,4179,4205,4231,4258,4284,4310,4337,4363,4389,4416,4442,4468,4494,4521,4547,4573,4600,4626,4652,4679,4705,4731,4758,4784,4810,4837,4863,4889,4916,4942,4968,4994,5021,5047,5073,5100,5126,5152,5179,5205,5231,5258,5284,5310,5337,5363,5389,5416,5442,5468,5494,5521,5547,5573,5600,5626,5652,5679,5705,5731,5758,5784,5810,5837,5863,5889,5916,5942,5968,5994,6021,6047,6073,6100,6126,6152,6179,6205,6231,6258,6284,6310,6337,6363,6389,6416,6442,6468,6494,6521,6547,6573,6600,6626,6652,6679,6705,6731,6758,6784,6810,6837,6863,6889,6916,6942,6968,6994,7021,7047,7073,7100,7126,7152,7179,7205,7231,7258,7284,7310,7337,7363,7389,7416,7442,7468,7494,7521,7547,7573,7600,7626,7652,7679,7705,7731,7758,7784,7810,7837,7863,7889,7916,7942,7968,7994,8021,8047,8073,8100,8126,8152,8179,8205,8231,8258,8284,8310,8337,8363,8389,8416,8442,8468,8494,8521,8547,8573,8600,8626,8652,8679,8705,8731,8758,8784,8810,8837,8863,8889 }'),
-  ('time_attack', 0, '{ 16,29,43,57,72,87,102,118,135,152,170,188 }');
+  ('time_attack', 0, '{ 16,29,43,57,72,87,102,118,135,152,170,188 }'),
+  ('daily', 0, '{ 16,29,43,57,72,87,102,118,135,152,170,188 }');
 
 -- One row per accepted game, to spot repeats and investigate odd scores
 create table if not exists private.score_posts (
@@ -377,6 +378,65 @@ create table if not exists private.score_posts (
 );
 create index if not exists score_posts_client on private.score_posts (client_id, created_at);
 create index if not exists score_posts_hash on private.score_posts (words_hash);
+
+-- One ranked score per player and day. Written by submit_score() only.
+create table if not exists public.daily_leaderboard (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  day date not null,
+  player_name text not null,
+  score numeric(10,2) not null,
+  rarest_word_found text not null default '-',
+  client_id uuid not null,
+  duration_ms int not null,
+  unique (day, client_id)
+);
+create index if not exists daily_leaderboard_day_score
+  on public.daily_leaderboard (day, score desc, created_at);
+alter table public.daily_leaderboard enable row level security;
+revoke all on public.daily_leaderboard from public, anon, authenticated;
+grant select on public.daily_leaderboard to anon, authenticated;
+drop policy if exists "Anyone can read daily scores" on public.daily_leaderboard;
+create policy "Anyone can read daily scores" on public.daily_leaderboard for select using (true);
+
+-- The daily challenge, exactly as in web/src/daily.js. Rolls are numbered from
+-- 1 and come from the day (days since 1970) and a stream number.
+create or replace function private.daily_rolls(day int, stream int, amount int) returns bigint[]
+language plpgsql immutable set search_path = '' as $$
+declare
+  state bigint := ((day::bigint * 10 + stream) * 69621) % 2147483647;
+  rolls bigint[] := '{}';
+begin
+  for i in 1 .. amount + 3 loop
+    state := (state * 48271) % 2147483647;
+    if i > 3 then rolls := rolls || state; end if;
+  end loop;
+  return rolls;
+end $$;
+
+create or replace function private.daily_letters(day int, amount int) returns text
+language sql immutable set search_path = '' as $$
+  select string_agg(substr('theofandirsbywumlvcpgkjxzq', 1 + width_bucket(roll,
+    array[193632509,296811349,560837020,742148064,797159915,965139208,1099619898,1178023306,1312254124,1450560375,1598655248,1636650881,1680500567,1723795107,1786075784,1842835376,1937477647,1958830281,2023154454,2071089011,2113396021,2133770968,2138606440,2143966985,2145631242]::bigint[]), 1), '' order by nr)
+  from unnest(private.daily_rolls(day, 1, amount)) with ordinality as r (roll, nr)
+$$;
+
+-- Bonus tiles that fell within the given seconds, as text such as '232'
+create or replace function private.daily_tiles(day int, seconds int) returns text
+language sql immutable set search_path = '' as $$
+  select coalesce(string_agg(case when rolls[2 * s] < 1503238552 then '2' else '3' end, '' order by s), '')
+  from (select private.daily_rolls(day, 3, 240) as rolls) as r, generate_series(1, least(seconds, 120)) as s
+  where rolls[2 * s - 1] < 53687091
+$$;
+
+-- True if every character of "used" is there at least as often in "available"
+create or replace function private.covers(available text, used text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(bool_and(
+    length(used) - length(replace(used, c, '')) <= length(available) - length(replace(available, c, ''))
+  ), true)
+  from (select distinct unnest(string_to_array(used, null)) as c) as chars
+$$;
 
 -- Same rules as cleanName() in web/src/profile.js. An offensive name becomes
 -- "Player" so that a wrong guess never costs anyone their score.
@@ -394,7 +454,8 @@ begin
   return cleaned;
 end $$;
 
--- p_words is [["cat"], ["quiz", 2, 3], ...]: each word, then its 2x/3x tiles
+-- p_words is [["cat"], ["quiz", 2, 3], ...]: each word, then its 2x/3x tiles.
+-- p_season is the season for endless and the day (days since 1970) for daily.
 create or replace function public.submit_score(
   p_id uuid,
   p_client_id uuid,
@@ -418,6 +479,10 @@ declare
   rarest text := '-';
   minutes numeric;
   hash text;
+  max_letters int;
+  used_letters text := '';
+  used_tiles text := '';
+  epoch constant date := date '1970-01-01';
   name text := private.clean_name(p_player_name);
 begin
   if p_id is null or p_client_id is null or p_duration_ms is null or p_words is null
@@ -436,6 +501,19 @@ begin
   if p_mode = 'time_attack' and p_duration_ms < 118000 then
     raise exception 'Time trials must reach 02:00';
   end if;
+  if p_mode = 'daily' then
+    -- A day stays open for one more day, for games finished late or offline.
+    -- The ten minutes are for devices with a fast clock.
+    if p_season is null
+      or p_season < ((now() at time zone 'utc')::date - epoch) - 1
+      or p_season > ((now() + interval '10 minutes') at time zone 'utc')::date - epoch then
+      raise exception 'That daily challenge is closed';
+    end if;
+    if exists (select 1 from public.daily_leaderboard d
+      where d.day = epoch + p_season and d.client_id = p_client_id) then
+      raise exception 'You already have a score for this day';
+    end if;
+  end if;
   if jsonb_array_length(p_words) not between 1 and 5000 then
     raise exception 'No words to score';
   end if;
@@ -451,23 +529,32 @@ begin
       if tile not in ('2'::jsonb, '3'::jsonb) then raise exception 'Unknown bonus tile'; end if;
       points := points * (tile #>> '{}')::int;
       tiles := tiles + 1;
+      used_tiles := used_tiles || (tile #>> '{}');
     end loop;
 
     total := total + points;
     letters := letters + length(entry.word);
+    used_letters := used_letters || entry.word;
     if entry.tier > best_tier then
       best_tier := entry.tier;
       rarest := entry.word;
     end if;
   end loop;
 
-  if letters > budget[least(greatest(ceil(p_duration_ms / 10000.0)::int, 1), cardinality(budget))] then
+  max_letters := budget[least(greatest(ceil(p_duration_ms / 10000.0)::int, 1), cardinality(budget))];
+  if letters > max_letters then
     raise exception 'More letters than could have fallen';
   end if;
   -- About 1.5 bonus tiles fall per minute; this allows for extreme luck
   minutes := least(greatest(p_duration_ms, 0) / 60000.0, 60);
   if tiles > 5 + 1.5 * minutes + 5 * sqrt(1.5 * minutes) then
     raise exception 'More bonus tiles than could have fallen';
+  end if;
+  if p_mode = 'daily' and not (
+    private.covers(private.daily_letters(p_season, max_letters), used_letters)
+    and private.covers(private.daily_tiles(p_season, ceil(p_duration_ms / 1000.0)::int), used_tiles)
+  ) then
+    raise exception 'Those letters did not fall on that day';
   end if;
 
   -- 429 tells the game to keep the score and try again later. The game holds
@@ -478,7 +565,7 @@ begin
   end if;
   -- Two real games never share a whole word list, unless it is very short
   hash := md5(p_mode || p_words::text);
-  if jsonb_array_length(p_words) >= 5
+  if p_mode <> 'daily' and jsonb_array_length(p_words) >= 5
     and exists (select 1 from private.score_posts where words_hash = hash) then
     raise exception 'This game was already posted';
   end if;
@@ -488,6 +575,9 @@ begin
   if p_mode = 'endless' then
     insert into public.endless_leaderboard (player_name, score, rarest_word_found, client_id, season)
     values (name, total, rarest, p_client_id, p_season);
+  elsif p_mode = 'daily' then
+    insert into public.daily_leaderboard (day, player_name, score, rarest_word_found, client_id, duration_ms)
+    values (epoch + p_season, name, total, rarest, p_client_id, p_duration_ms);
   else
     insert into public.timetrial_leaderboard
       (player_name, score, rarest_word_found, client_id, trial_seconds, duration_ms)
@@ -501,6 +591,7 @@ alter table private.letter_budget enable row level security;
 alter table private.score_posts enable row level security;
 revoke all on all tables in schema private from public, anon, authenticated;
 revoke all on function public.submit_score from public;
+revoke all on all functions in schema private from public, anon, authenticated;
 grant execute on function public.submit_score to anon, authenticated;
 
 commit;

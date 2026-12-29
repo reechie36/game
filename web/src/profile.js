@@ -82,7 +82,11 @@ export class ProfileManager {
         time_attack: typeof data.personal_bests?.time_attack === "number"
           ? data.personal_bests.time_attack
           : 0,
+        daily: typeof data.personal_bests?.daily === "number" ? data.personal_bests.daily : 0,
       },
+      // The latest ranked daily run: { day, done, score, tiers, rank }
+      daily: data.daily && typeof data.daily.day === "number" ? data.daily : null,
+      streak: typeof data.streak?.last === "number" ? data.streak : { count: 0, last: 0 },
       sound_volume: typeof data.sound_volume === "number" ? data.sound_volume : 0.75,
       music_volume: typeof data.music_volume === "number" ? data.music_volume : 0.75,
       sound_muted: typeof data.sound_muted === "boolean" ? data.sound_muted : false,
@@ -119,6 +123,41 @@ export class ProfileManager {
       return true;
     }
     return false;
+  }
+
+  /** Whether the one ranked try of this day is still there. */
+  canPlayRanked(day) {
+    return this.profile.daily?.day !== day;
+  }
+
+  /** From here on the ranked try is used, even if the game is never finished. */
+  startDaily(day) {
+    this.profile.daily = { day, done: false };
+    this.save();
+  }
+
+  finishDaily(day, score, tiers) {
+    this.profile.daily = { day, done: true, score: Math.round(score * 100) / 100, tiers };
+    this.save();
+  }
+
+  setDailyRank(day, rank) {
+    if (this.profile.daily?.day !== day) return;
+    this.profile.daily.rank = rank;
+    this.save();
+  }
+
+  /** Any finished run counts, so a crash in the ranked one cannot end a streak. */
+  extendStreak(day) {
+    const { count, last } = this.profile.streak;
+    if (day <= last) return;
+    this.profile.streak = { count: last === day - 1 ? count + 1 : 1, last: day };
+    this.save();
+  }
+
+  streak(day) {
+    const { count, last } = this.profile.streak;
+    return last >= day - 1 ? count : 0;
   }
 
   setAudioSettings(volume, muted) {

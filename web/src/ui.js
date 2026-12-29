@@ -12,6 +12,9 @@ export class UIManager {
     this.onPlay = options.onPlay || (() => {});
     this.onModeSelect = options.onModeSelect || (() => {});
     this.onMenuNameSubmit = options.onMenuNameSubmit || (() => false);
+    this.onDaily = options.onDaily || (() => {});
+    this.onDailyScores = options.onDailyScores || (() => {});
+    this.onShare = options.onShare || (() => {});
     this.onLeaderboard = options.onLeaderboard || (() => {});
     this.onLeaderboardModeSelect = options.onLeaderboardModeSelect || (() => {});
     this.onSeasonToggle = options.onSeasonToggle || (() => {});
@@ -120,6 +123,20 @@ export class UIManager {
     this.btnGameoverLeaderboard = document.getElementById("btn-gameover-leaderboard");
     this.btnGameoverMenu = document.getElementById("btn-gameover-menu");
 
+    // Daily challenge
+    this.dailyOverlay = document.getElementById("daily-overlay");
+    this.btnMenuDaily = document.getElementById("btn-menu-daily");
+    this.menuDailyStatus = document.getElementById("menu-daily-status");
+    this.dailyDate = document.getElementById("daily-date");
+    this.dailyStatus = document.getElementById("daily-status");
+    this.dailyStreak = document.getElementById("daily-streak");
+    this.btnDailyPlay = document.getElementById("btn-daily-play");
+    this.btnDailyShare = document.getElementById("btn-daily-share");
+    this.btnGameoverShare = document.getElementById("btn-gameover-share");
+    this.shareStatuses = document.querySelectorAll(".share-status");
+    this.btnLeaderboardDaily = document.getElementById("btn-leaderboard-daily");
+    this.pauseNote = document.getElementById("pause-note");
+
     // Mode picker
     this.btnModeEndless = document.getElementById("btn-mode-endless");
     this.btnModeTimeAttack = document.getElementById("btn-mode-time-attack");
@@ -130,6 +147,13 @@ export class UIManager {
 
   bindEvents() {
     this.btnMenuPlay.addEventListener("click", () => this.onPlay());
+    this.btnMenuDaily.addEventListener("click", () => this.onDaily());
+    this.btnDailyPlay.addEventListener("click", () => this.onModeSelect("daily"));
+    this.btnDailyShare.addEventListener("click", () => this.onShare());
+    this.btnGameoverShare.addEventListener("click", () => this.onShare());
+    document.getElementById("btn-daily-scores").addEventListener("click", () => this.onDailyScores());
+    document.getElementById("btn-daily-back").addEventListener("click", () => this.onMenu());
+    this.btnLeaderboardDaily.addEventListener("click", () => this.onLeaderboardModeSelect("daily"));
     this.btnMenuLeaderboard.addEventListener("click", () => this.onLeaderboard());
     this.btnMenuSettings.addEventListener("click", () => this.onSettings());
     this.btnModeEndless.addEventListener("click", () => this.onModeSelect("endless"));
@@ -198,6 +222,7 @@ export class UIManager {
     const overlays = [
       this.menuOverlay,
       this.modeOverlay,
+      this.dailyOverlay,
       this.howtoOverlay,
       this.wordbookOverlay,
       this.nameOverlay,
@@ -217,6 +242,9 @@ export class UIManager {
         break;
       case "mode_picker":
         this.modeOverlay?.classList.remove("hidden");
+        break;
+      case "daily":
+        this.dailyOverlay?.classList.remove("hidden");
         break;
       case "wordbook":
         this.wordbookOverlay?.classList.remove("hidden");
@@ -272,7 +300,7 @@ export class UIManager {
 
   /** Called every frame; only touches the DOM when the text changes. */
   updateHud(board, now, dt, animate) {
-    const timed = board.mode === "time_attack";
+    const timed = board.mode_config.time_limit_ms !== null;
     const seconds = timed ? board.time_remaining_seconds(now) : board.elapsed_seconds(now);
     if (board !== this.hudBoard) {
       this.hudBoard = board;
@@ -327,6 +355,41 @@ export class UIManager {
     this.modeTimeBest.textContent = `BEST: ${formatScore(personalBests.time_attack ?? 0)}`;
   }
 
+  /** `result` is today's ranked run, if it was started. */
+  updateDailyUI({ date, result, streak, playedToday }) {
+    const days = `${streak} day streak`;
+    this.dailyDate.textContent = date;
+    if (!result) {
+      this.menuDailyStatus.textContent = streak ? `Keep your ${days}` : "Same letters for everyone";
+      this.dailyStatus.textContent = "You get one ranked try. Once it starts, leaving uses it up.";
+    } else if (result.done) {
+      const rank = result.rank ? `, #${result.rank}` : "";
+      this.menuDailyStatus.textContent = `Today: ${formatScore(result.score)}${rank}`;
+      this.dailyStatus.textContent = `Your ranked score: ${formatScore(result.score)}${rank}. Practise as much as you like.`;
+    } else {
+      this.menuDailyStatus.textContent = "Ranked try used, practice open";
+      this.dailyStatus.textContent = "Today's ranked try was not finished. You can still practise.";
+    }
+    this.dailyStreak.textContent = !streak
+      ? "Finish a run every day to build a streak."
+      : `🔥 ${days}${playedToday ? "" : ". Finish a run today to keep it."}`;
+    this.btnDailyPlay.textContent = result ? "PRACTICE" : "START RANKED RUN";
+    this.btnDailyShare.hidden = !result?.done;
+    this.showShareStatus("");
+  }
+
+  showShareStatus(text) {
+    this.shareStatuses.forEach((el) => {
+      el.textContent = text;
+    });
+  }
+
+  setPauseNote(ranked) {
+    this.pauseNote.textContent = ranked
+      ? "This is your ranked run. Leaving or restarting uses it up."
+      : "Your game is waiting.";
+  }
+
   /** Show the word Space / Confirm would act on ("" when there is none). */
   setCandidateWord(word) {
     if (word === this.candidateWord) return;
@@ -340,12 +403,14 @@ export class UIManager {
     this.startCountdown.textContent = seconds > 0 ? String(seconds) : "GO";
   }
 
-  showGameOver(board, { isNewBest, rank, message, seconds, animate }) {
-    const isTimeUp = board.mode === "time_attack" && board.end_reason === "time_up";
+  showGameOver(board, { isNewBest, rank, message, seconds, animate, canShare = false }) {
+    const isTimeUp = board.end_reason === "time_up";
     this.gameoverTitle.textContent = isTimeUp ? "TIME'S UP" : "GAME OVER";
     this.gameoverTime.textContent = `Time survived: ${formatDuration(seconds)}`;
     this.gameoverTime.style.display = board.mode === "endless" ? "block" : "none";
     this.gameoverBest.style.display = isNewBest ? "block" : "none";
+    this.btnGameoverShare.hidden = !canShare;
+    this.btnGameoverRestart.firstChild.textContent = board.mode === "daily" ? "PRACTICE" : "PLAY AGAIN";
     const best = board.best_word;
     this.gameoverBestWord.textContent = best
       ? `${best.word.toUpperCase()} +${formatScore(best.points)}`
@@ -359,7 +424,7 @@ export class UIManager {
     }
 
     if (rank !== null && rank !== undefined) {
-      this.gameoverRank.textContent = `Global Rank: #${rank}`;
+      this.gameoverRank.textContent = `${board.mode === "daily" ? "Daily" : "Global"} Rank: #${rank}`;
       this.gameoverRank.className = "hint-text";
     } else if (message) {
       this.gameoverRank.textContent = message;
@@ -423,10 +488,10 @@ export class UIManager {
       const rankVal = r.rank || idx + 1;
       const playerName = String(r.player_name || "Unknown").slice(0, 16);
       const score = formatScore(parseFloat(r.score || 0));
-      const word = String(r.rarest_word_found || "-").slice(0, 10);
+      const word = this.hideWords ? "?" : String(r.rarest_word_found || "-").slice(0, 10);
 
       let wordPoints = 0;
-      if (word !== "-" && WORD_TIERS.has(word.toLowerCase())) {
+      if (WORD_TIERS.has(word.toLowerCase())) {
         wordPoints = calculateWordScore(word);
         if (word.length === ROW_LEN) {
           wordPoints *= BINGO_BONUS_MULTIPLIER;
@@ -444,15 +509,19 @@ export class UIManager {
     });
   }
 
-  setLeaderboardMode(mode, season = ENDLESS_SEASON) {
-    this.btnLeaderboardSeason.hidden = mode !== "endless";
-    this.btnLeaderboardSeason.textContent =
-      season === ENDLESS_SEASON
-        ? `Season ${season} · view Season ${season - 1}`
-        : `Season ${season} (ended) · view Season ${ENDLESS_SEASON}`;
-    const isTimeAttack = mode === "time_attack";
-    this.btnLeaderboardEndless.classList.toggle("primary", !isTimeAttack);
-    this.btnLeaderboardTime.classList.toggle("primary", isTimeAttack);
+  setLeaderboardMode(mode, period, current, hideWords) {
+    this.hideWords = hideWords;
+    this.btnLeaderboardSeason.hidden = mode === "time_attack";
+    if (mode === "daily") {
+      this.btnLeaderboardSeason.textContent = current ? "Today · view yesterday" : "Yesterday · view today";
+    } else {
+      this.btnLeaderboardSeason.textContent = current
+        ? `Season ${period} · view Season ${period - 1}`
+        : `Season ${period} (ended) · view Season ${ENDLESS_SEASON}`;
+    }
+    this.btnLeaderboardDaily.classList.toggle("primary", mode === "daily");
+    this.btnLeaderboardEndless.classList.toggle("primary", mode === "endless");
+    this.btnLeaderboardTime.classList.toggle("primary", mode === "time_attack");
   }
 }
 

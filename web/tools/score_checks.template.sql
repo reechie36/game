@@ -39,7 +39,8 @@ create table if not exists private.letter_budget (
 truncate private.letter_budget;
 insert into private.letter_budget values
   ('endless', {{SEASON}}, '{ {{ENDLESS_BUDGET}} }'),
-  ('time_attack', 0, '{ {{TIME_BUDGET}} }');
+  ('time_attack', 0, '{ {{TIME_BUDGET}} }'),
+  ('daily', 0, '{ {{TIME_BUDGET}} }');
 
 -- One row per accepted game, to spot repeats and investigate odd scores
 create table if not exists private.score_posts (
@@ -54,6 +55,65 @@ create table if not exists private.score_posts (
 );
 create index if not exists score_posts_client on private.score_posts (client_id, created_at);
 create index if not exists score_posts_hash on private.score_posts (words_hash);
+
+-- One ranked score per player and day. Written by submit_score() only.
+create table if not exists public.daily_leaderboard (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  day date not null,
+  player_name text not null,
+  score numeric(10,2) not null,
+  rarest_word_found text not null default '-',
+  client_id uuid not null,
+  duration_ms int not null,
+  unique (day, client_id)
+);
+create index if not exists daily_leaderboard_day_score
+  on public.daily_leaderboard (day, score desc, created_at);
+alter table public.daily_leaderboard enable row level security;
+revoke all on public.daily_leaderboard from public, anon, authenticated;
+grant select on public.daily_leaderboard to anon, authenticated;
+drop policy if exists "Anyone can read daily scores" on public.daily_leaderboard;
+create policy "Anyone can read daily scores" on public.daily_leaderboard for select using (true);
+
+-- The daily challenge, exactly as in web/src/daily.js. Rolls are numbered from
+-- 1 and come from the day (days since 1970) and a stream number.
+create or replace function private.daily_rolls(day int, stream int, amount int) returns bigint[]
+language plpgsql immutable set search_path = '' as $$
+declare
+  state bigint := ((day::bigint * 10 + stream) * 69621) % {{ROLL_MAX}};
+  rolls bigint[] := '{}';
+begin
+  for i in 1 .. amount + 3 loop
+    state := (state * 48271) % {{ROLL_MAX}};
+    if i > 3 then rolls := rolls || state; end if;
+  end loop;
+  return rolls;
+end $$;
+
+create or replace function private.daily_letters(day int, amount int) returns text
+language sql immutable set search_path = '' as $$
+  select string_agg(substr('{{LETTER_POOL}}', 1 + width_bucket(roll,
+    array[{{LETTER_THRESHOLDS}}]::bigint[]), 1), '' order by nr)
+  from unnest(private.daily_rolls(day, 1, amount)) with ordinality as r (roll, nr)
+$$;
+
+-- Bonus tiles that fell within the given seconds, as text such as '232'
+create or replace function private.daily_tiles(day int, seconds int) returns text
+language sql immutable set search_path = '' as $$
+  select coalesce(string_agg(case when rolls[2 * s] < {{TILE_DOUBLE}} then '2' else '3' end, '' order by s), '')
+  from (select private.daily_rolls(day, 3, 240) as rolls) as r, generate_series(1, least(seconds, 120)) as s
+  where rolls[2 * s - 1] < {{TILE_CHANCE}}
+$$;
+
+-- True if every character of "used" is there at least as often in "available"
+create or replace function private.covers(available text, used text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(bool_and(
+    length(used) - length(replace(used, c, '')) <= length(available) - length(replace(available, c, ''))
+  ), true)
+  from (select distinct unnest(string_to_array(used, null)) as c) as chars
+$$;
 
 -- Same rules as cleanName() in web/src/profile.js. An offensive name becomes
 -- "Player" so that a wrong guess never costs anyone their score.
@@ -71,7 +131,8 @@ begin
   return cleaned;
 end $$;
 
--- p_words is [["cat"], ["quiz", 2, 3], ...]: each word, then its 2x/3x tiles
+-- p_words is [["cat"], ["quiz", 2, 3], ...]: each word, then its 2x/3x tiles.
+-- p_season is the season for endless and the day (days since 1970) for daily.
 create or replace function public.submit_score(
   p_id uuid,
   p_client_id uuid,
@@ -95,6 +156,10 @@ declare
   rarest text := '-';
   minutes numeric;
   hash text;
+  max_letters int;
+  used_letters text := '';
+  used_tiles text := '';
+  epoch constant date := date '1970-01-01';
   name text := private.clean_name(p_player_name);
 begin
   if p_id is null or p_client_id is null or p_duration_ms is null or p_words is null
@@ -113,6 +178,19 @@ begin
   if p_mode = 'time_attack' and p_duration_ms < 118000 then
     raise exception 'Time trials must reach 02:00';
   end if;
+  if p_mode = 'daily' then
+    -- A day stays open for one more day, for games finished late or offline.
+    -- The ten minutes are for devices with a fast clock.
+    if p_season is null
+      or p_season < ((now() at time zone 'utc')::date - epoch) - 1
+      or p_season > ((now() + interval '10 minutes') at time zone 'utc')::date - epoch then
+      raise exception 'That daily challenge is closed';
+    end if;
+    if exists (select 1 from public.daily_leaderboard d
+      where d.day = epoch + p_season and d.client_id = p_client_id) then
+      raise exception 'You already have a score for this day';
+    end if;
+  end if;
   if jsonb_array_length(p_words) not between 1 and 5000 then
     raise exception 'No words to score';
   end if;
@@ -128,23 +206,32 @@ begin
       if tile not in ('2'::jsonb, '3'::jsonb) then raise exception 'Unknown bonus tile'; end if;
       points := points * (tile #>> '{}')::int;
       tiles := tiles + 1;
+      used_tiles := used_tiles || (tile #>> '{}');
     end loop;
 
     total := total + points;
     letters := letters + length(entry.word);
+    used_letters := used_letters || entry.word;
     if entry.tier > best_tier then
       best_tier := entry.tier;
       rarest := entry.word;
     end if;
   end loop;
 
-  if letters > budget[least(greatest(ceil(p_duration_ms / 10000.0)::int, 1), cardinality(budget))] then
+  max_letters := budget[least(greatest(ceil(p_duration_ms / 10000.0)::int, 1), cardinality(budget))];
+  if letters > max_letters then
     raise exception 'More letters than could have fallen';
   end if;
   -- About 1.5 bonus tiles fall per minute; this allows for extreme luck
   minutes := least(greatest(p_duration_ms, 0) / 60000.0, 60);
   if tiles > 5 + 1.5 * minutes + 5 * sqrt(1.5 * minutes) then
     raise exception 'More bonus tiles than could have fallen';
+  end if;
+  if p_mode = 'daily' and not (
+    private.covers(private.daily_letters(p_season, max_letters), used_letters)
+    and private.covers(private.daily_tiles(p_season, ceil(p_duration_ms / 1000.0)::int), used_tiles)
+  ) then
+    raise exception 'Those letters did not fall on that day';
   end if;
 
   -- 429 tells the game to keep the score and try again later. The game holds
@@ -155,7 +242,7 @@ begin
   end if;
   -- Two real games never share a whole word list, unless it is very short
   hash := md5(p_mode || p_words::text);
-  if jsonb_array_length(p_words) >= 5
+  if p_mode <> 'daily' and jsonb_array_length(p_words) >= 5
     and exists (select 1 from private.score_posts where words_hash = hash) then
     raise exception 'This game was already posted';
   end if;
@@ -165,6 +252,9 @@ begin
   if p_mode = 'endless' then
     insert into public.endless_leaderboard (player_name, score, rarest_word_found, client_id, season)
     values (name, total, rarest, p_client_id, p_season);
+  elsif p_mode = 'daily' then
+    insert into public.daily_leaderboard (day, player_name, score, rarest_word_found, client_id, duration_ms)
+    values (epoch + p_season, name, total, rarest, p_client_id, p_duration_ms);
   else
     insert into public.timetrial_leaderboard
       (player_name, score, rarest_word_found, client_id, trial_seconds, duration_ms)
@@ -178,6 +268,7 @@ alter table private.letter_budget enable row level security;
 alter table private.score_posts enable row level security;
 revoke all on all tables in schema private from public, anon, authenticated;
 revoke all on function public.submit_score from public;
+revoke all on all functions in schema private from public, anon, authenticated;
 grant execute on function public.submit_score to anon, authenticated;
 
 commit;

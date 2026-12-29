@@ -69,6 +69,10 @@
         </form>
         <div class="btn-group">
           <button id="btn-menu-play" class="menu-btn primary">PLAY</button>
+          <button id="btn-menu-daily" class="menu-btn daily-btn">
+            <span>DAILY CHALLENGE</span>
+            <small id="menu-daily-status"></small>
+          </button>
           <button id="btn-menu-howto" class="menu-btn">HOW TO PLAY</button>
           <button id="btn-menu-wordbook" class="menu-btn">WORD BOOK</button>
           <button id="btn-menu-leaderboard" class="menu-btn">LEADERBOARD</button>
@@ -97,6 +101,25 @@
           <span id="mode-time-best" class="mode-best">BEST: 0</span>
         </div>
         <button id="btn-mode-back" class="menu-btn">BACK</button>
+      </div>
+    </div>
+
+    <!-- Daily Challenge -->
+    <div id="daily-overlay" class="overlay hidden">
+      <div class="menu-letter-rain" aria-hidden="true"></div>
+      <div class="overlay-panel daily-panel">
+        <h2 class="title-large">DAILY CHALLENGE</h2>
+        <p id="daily-date" class="wordbook-total"></p>
+        <p>Two minutes. Everyone gets the same letters in the same order. New letters at midnight UTC.</p>
+        <p id="daily-status" class="daily-status"></p>
+        <p id="daily-streak"></p>
+        <div class="btn-group">
+          <button id="btn-daily-play" class="menu-btn primary">START RANKED RUN</button>
+          <button id="btn-daily-share" class="menu-btn" hidden>SHARE RESULT</button>
+          <p class="hint-text share-status" role="status"></p>
+          <button id="btn-daily-scores" class="menu-btn">DAILY SCORES</button>
+          <button id="btn-daily-back" class="menu-btn">BACK</button>
+        </div>
       </div>
     </div>
 
@@ -229,6 +252,7 @@
       <div class="overlay-panel" style="max-width: 680px;">
         <h2 class="title-large" style="font-size: 28px; margin-bottom: 16px;">GLOBAL LEADERBOARD</h2>
         <div class="leaderboard-tabs" role="tablist" aria-label="Leaderboard mode">
+          <button id="btn-leaderboard-daily" class="menu-btn" role="tab">DAILY</button>
           <button id="btn-leaderboard-endless" class="menu-btn primary" role="tab">ENDLESS</button>
           <button id="btn-leaderboard-time" class="menu-btn" role="tab">TIME ATTACK</button>
         </div>
@@ -256,7 +280,7 @@
     <div id="pause-overlay" class="overlay hidden">
       <div class="overlay-panel">
         <h2 class="title-large">PAUSED</h2>
-        <p class="subtitle" style="font-size: 15px; color: #aaa; margin-bottom: 24px;">Your game is waiting.</p>
+        <p id="pause-note" class="subtitle" style="font-size: 15px; color: #aaa; margin-bottom: 24px;">Your game is waiting.</p>
         <div class="btn-group">
           <button id="btn-pause-resume" class="menu-btn primary">RESUME</button>
           <button id="btn-pause-restart" class="menu-btn">RESTART</button>
@@ -280,6 +304,8 @@
         </dl>
         <p id="gameover-rank" class="hint-text" style="font-size: 16px; color: var(--accent-gold); margin-bottom: 20px;"></p>
         <div class="btn-group">
+          <button id="btn-gameover-share" class="menu-btn primary" hidden>SHARE RESULT</button>
+          <p class="hint-text share-status" role="status"></p>
           <button id="btn-gameover-restart" class="menu-btn primary">PLAY AGAIN<span class="kbd-hint">&nbsp;(R)</span></button>
           <button id="btn-gameover-leaderboard" class="menu-btn">LEADERBOARD<span class="kbd-hint">&nbsp;(L)</span></button>
           <button id="btn-gameover-menu" class="menu-btn">MAIN MENU<span class="kbd-hint">&nbsp;(M)</span></button>

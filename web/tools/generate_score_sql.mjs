@@ -13,7 +13,8 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Board } from "../src/board.js";
 import { BINGO_BONUS_MULTIPLIER, ENDLESS_SEASON, ROW_LEN } from "../src/config.js";
-import { calculateWordScore, loadWords, WORD_TIERS } from "../src/data.js";
+import { calculateWordScore, LETTER_POOL, loadWords, WORD_TIERS } from "../src/data.js";
+import { LETTER_THRESHOLDS, ROLL_MAX, TILE_CHANCE, TILE_DOUBLE } from "../src/daily.js";
 import { BLOCKED_NAMES } from "../src/profile.js";
 
 export const SQL_FILE = fileURLToPath(new URL("../../supabase/002_score_checks.sql", import.meta.url));
@@ -56,6 +57,11 @@ export async function generate() {
     SEASON: ENDLESS_SEASON,
     ENDLESS_BUDGET: letterBudget("endless", 360).join(","), // one hour
     TIME_BUDGET: letterBudget("time_attack", 12).join(","), // two minutes
+    ROLL_MAX,
+    TILE_CHANCE,
+    TILE_DOUBLE,
+    LETTER_POOL: LETTER_POOL.join(""),
+    LETTER_THRESHOLDS: LETTER_THRESHOLDS.join(","),
     BLOCKED: BLOCKED_NAMES.map((name) => `'${name}'`).join(", "),
   };
   return fs.readFileSync(TEMPLATE, "utf8").replace(/\{\{(\w+)\}\}/g, (_, key) => {

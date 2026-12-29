@@ -4,15 +4,16 @@
 
 import { AudioEngine } from "./audio.js";
 import { Board } from "./board.js";
+import { countTiers, dayLabel, shareText, today } from "./daily.js";
 import { formatScore, loadWords } from "./data.js";
 import { Effects } from "./effects.js";
 import { InputHandler } from "./input.js";
 import { fitLayout } from "./layout.js";
-import { LeaderboardClient } from "./leaderboard.js";
+import { currentPeriod, LeaderboardClient } from "./leaderboard.js";
 import { MenuBackground } from "./menu_background.js";
 import { setupPwa } from "./pwa.js";
 import { ProfileManager } from "./profile.js";
-import { ENDLESS_SEASON, GAME_MODES, TIER_NAMES } from "./config.js";
+import { GAME_MODES, TIER_NAMES } from "./config.js";
 import { Renderer } from "./render.js";
 import { WordDialog } from "./word_dialog.js";
 import { WordBook } from "./wordbook.js";
@@ -67,7 +68,7 @@ class GameApp {
       isActive: () => this.state === "playing",
     });
 
-    this.state = "menu"; // "menu" | "mode_picker" | "howto" | "wordbook" | "name_entry" | "settings" | "leaderboard" | "countdown" | "playing" | "paused" | "ending" | "game_over"
+    this.state = "menu"; // "menu" | "mode_picker" | "daily" | "howto" | "wordbook" | "name_entry" | "settings" | "leaderboard" | "countdown" | "playing" | "paused" | "ending" | "game_over"
     this.nameReturnState = "menu"; // "menu" | "settings" | "game_over"
     this.playAfterHowto = false;
     this.settingsReturnState = "menu";
@@ -82,7 +83,10 @@ class GameApp {
       onPlay: () => this.handlePlayClick(),
       onModeSelect: (mode) => this.handleModeSelect(mode),
       onMenuNameSubmit: (name) => this.handleMenuNameSubmit(name),
-      onLeaderboard: () => this.handleOpenLeaderboard(),
+      onDaily: () => this.openDaily(),
+      onDailyScores: () => this.handleOpenLeaderboard("daily"),
+      onShare: () => this.shareDaily(),
+      onLeaderboard: () => this.openGameLeaderboard(),
       onLeaderboardModeSelect: (mode) => this.handleOpenLeaderboard(mode),
       onSeasonToggle: () => this.handleSeasonToggle(),
       onSettings: () => this.handleOpenSettings(),
@@ -113,6 +117,7 @@ class GameApp {
     this.applyTheme(this.profileManager.profile.theme);
     this.ui.updateMenuUI(this.profileManager.profile);
     this.ui.updateModePickerUI(this.profileManager.profile);
+    this.updateDailyUI();
     this.ui.showState("menu");
   }
 
@@ -188,14 +193,14 @@ class GameApp {
         if (e.key === "r" || e.key === "R") {
           this.restartGame();
         } else if (e.key === "l" || e.key === "L") {
-          this.handleOpenLeaderboard();
+          this.openGameLeaderboard();
         } else if (e.key === "m" || e.key === "M") {
           this.switchState("menu");
         }
       } else if (e.key === "Escape") {
         if (this.state === "leaderboard") {
           this.switchState("menu");
-        } else if (this.state === "wordbook") {
+        } else if (this.state === "wordbook" || this.state === "daily") {
           this.switchState("menu");
         } else if (this.state === "settings") {
           this.handleSettingsBack();
@@ -242,6 +247,7 @@ class GameApp {
       this.inputHandler.cancelDrag();
     }
 
+    if (newState === "menu") this.updateDailyUI();
     this.ui.showState(newState);
   }
 
@@ -258,6 +264,41 @@ class GameApp {
       this.startNewGame(mode);
     } else {
       this.openHowto(true);
+    }
+  }
+
+  openDaily() {
+    this.selectedMode = "daily";
+    this.updateDailyUI();
+    this.switchState("daily");
+  }
+
+  updateDailyUI() {
+    const day = today();
+    const { profile } = this.profileManager;
+    this.ui.updateDailyUI({
+      date: dayLabel(day),
+      result: profile.daily?.day === day ? profile.daily : null,
+      streak: this.profileManager.streak(day),
+      playedToday: profile.streak.last === day,
+    });
+  }
+
+  async shareDaily() {
+    const { daily } = this.profileManager.profile;
+    if (!daily?.done) return;
+    const url = location.origin + location.pathname;
+    const text = shareText(daily, this.profileManager.streak(daily.day), url);
+    try {
+      // Phones get their share sheet, computers the clipboard
+      if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+        await navigator.share({ text });
+      } else {
+        await navigator.clipboard.writeText(text);
+        this.ui.showShareStatus("Copied. Paste it anywhere.");
+      }
+    } catch (err) {
+      if (err?.name !== "AbortError") this.ui.showShareStatus("Couldn't share from this browser.");
     }
   }
 
@@ -330,15 +371,25 @@ class GameApp {
   }
 
   handleSeasonToggle() {
-    const past = ENDLESS_SEASON - 1;
-    this.handleOpenLeaderboard("endless", this.leaderboardSeason === past ? ENDLESS_SEASON : past);
+    const mode = this.leaderboardMode;
+    const current = currentPeriod(mode);
+    this.handleOpenLeaderboard(mode, this.leaderboardPeriod === current ? current - 1 : current);
   }
 
-  handleOpenLeaderboard(mode = this.leaderboardMode, season = ENDLESS_SEASON) {
-    this.leaderboardSeason = season;
+  /** From the results, open the board that game belongs to. */
+  openGameLeaderboard() {
+    if (this.state !== "game_over") this.handleOpenLeaderboard();
+    else this.handleOpenLeaderboard(this.board.mode, this.board.day ?? undefined);
+  }
+
+  handleOpenLeaderboard(mode = this.leaderboardMode, period = currentPeriod(mode)) {
+    this.leaderboardPeriod = period;
     this.leaderboardMode = mode;
     this.switchState("leaderboard");
-    this.ui.setLeaderboardMode(mode, season);
+    const current = period === currentPeriod(mode);
+    // Today's rarest words would give the letters away
+    const spoiler = mode === "daily" && current && this.profileManager.profile.streak.last !== period;
+    this.ui.setLeaderboardMode(mode, period, current, spoiler);
     this.ui.renderLeaderboard(
       this.leaderboard.rows,
       this.leaderboard.rank,
@@ -346,9 +397,9 @@ class GameApp {
       null,
       this.profileManager.profile.client_id
     );
-    this.leaderboard.refresh(mode, season).then(() => {
+    this.leaderboard.refresh(mode, period).then(() => {
       // A slower answer for a tab the player has already left
-      if (mode !== this.leaderboardMode || season !== this.leaderboardSeason) return;
+      if (mode !== this.leaderboardMode || period !== this.leaderboardPeriod) return;
       this.ui.renderLeaderboard(
         this.leaderboard.rows,
         this.leaderboard.rank,
@@ -423,12 +474,15 @@ class GameApp {
   startNewGame(mode = this.selectedMode) {
     const now = performance.now();
     this.selectedMode = GAME_MODES[mode] ? mode : "endless";
-    this.board = new Board(now, this.selectedMode, this.layout);
+    const day = this.selectedMode === "daily" ? today() : null;
+    this.board = new Board(now, this.selectedMode, this.layout, day);
+    this.ranked = day !== null && this.profileManager.canPlayRanked(day);
+    this.ui.setPauseNote(this.ranked);
     this.inputHandler.setBoard(this.board);
     this.effects.reset();
     this.submitted = false;
     this.isNewBest = false;
-    if (this.selectedMode === "time_attack") {
+    if (this.board.mode_config.time_limit_ms !== null) {
       this.board.pause(now);
       this.countdownEnd = now + 3000;
       this.state = "countdown";
@@ -480,7 +534,13 @@ class GameApp {
   /** After the collapse: record the score and show the results. */
   finishGame() {
     this.switchState("game_over");
-    this.isNewBest = this.profileManager.updatePersonalBest(this.board.score, this.board.mode);
+    const { day, mode, score, word_log } = this.board;
+    if (day !== null) {
+      this.profileManager.extendStreak(day);
+      if (this.ranked) this.profileManager.finishDaily(day, score, countTiers(word_log));
+    }
+    // Practice repeats known letters, so it cannot set a best
+    this.isNewBest = (day === null || this.ranked) && this.profileManager.updatePersonalBest(score, mode);
 
     // Only ask for a name when there is a score to publish with it
     const { player_name, public: isPublic } = this.profileManager.profile;
@@ -503,6 +563,8 @@ class GameApp {
   }
 
   qualifiesForLeaderboard() {
+    // One try a day, so it counts even if the stack ended it early
+    if (this.board.mode === "daily") return this.ranked;
     return (
       this.board.mode !== "time_attack" ||
       this.board.active_elapsed_ms(performance.now()) >= 118000
@@ -518,7 +580,15 @@ class GameApp {
       message,
       seconds: this.board.elapsed_seconds(performance.now()),
       animate: this.effects.level === "full",
+      canShare: this.board.day !== null && this.ranked,
     });
+  }
+
+  practiceMessage() {
+    const { daily } = this.profileManager.profile;
+    return daily?.day === this.board.day && daily.done
+      ? `Practice run. Your ranked score is ${formatScore(daily.score)}.`
+      : "Practice run. The ranked try for this day is used.";
   }
 
   submitScore() {
@@ -526,7 +596,8 @@ class GameApp {
     this.submitted = true;
 
     if (!this.qualifiesForLeaderboard()) {
-      this.showResults(null, "Time trials must reach 02:00 to qualify for the leaderboard.");
+      if (this.board.mode === "daily") this.showResults(null, this.practiceMessage());
+      else this.showResults(null, "Time trials must reach 02:00 to qualify for the leaderboard.");
       return;
     }
 
@@ -536,9 +607,11 @@ class GameApp {
       .submitAndRefresh(
         board.word_log,
         board.mode,
-        board.active_elapsed_ms(performance.now())
+        board.active_elapsed_ms(performance.now()),
+        board.day ?? undefined
       )
       .then(() => {
+        if (board.day !== null) this.profileManager.setDailyRank(board.day, this.leaderboard.rank);
         // The player may have restarted or left while the request was running
         if (this.board !== board || this.state !== "game_over") return;
         this.showResults(this.leaderboard.rank, this.leaderboard.error);
@@ -558,6 +631,7 @@ class GameApp {
         this.ui.setCountdown(countdownSeconds);
         if (now >= this.countdownEnd) {
           this.board.resume(now);
+          if (this.ranked) this.profileManager.startDaily(this.board.day);
           this.switchState("playing");
         }
       } else if (this.state === "playing") {

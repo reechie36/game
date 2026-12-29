@@ -7,11 +7,18 @@
  */
 
 import { ENDLESS_SEASON, LEADERBOARD_LIMIT, SUPABASE_CONFIG } from "./config.js";
+import { today } from "./daily.js";
 import { generateUUID } from "./profile.js";
 
 const QUEUE_KEY = "shuffall_pending_scores";
 const MAX_QUEUED = 50;
 const TIMEOUT_MS = 15000;
+
+/** What a leaderboard is split by: the season, or the day of the challenge. */
+export function currentPeriod(mode) {
+  if (mode === "endless") return ENDLESS_SEASON;
+  return mode === "daily" ? today() : 0;
+}
 
 /** The word list as the server expects it: [["cat"], ["quiz", 2, 3], ...] */
 export function postedWords(wordLog) {
@@ -51,13 +58,14 @@ export class LeaderboardClient {
     });
   }
 
-  async fetchLeaderboard(mode = this.mode, season = ENDLESS_SEASON) {
+  async fetchLeaderboard(mode = this.mode, period = currentPeriod(mode)) {
     const query = new URLSearchParams({
       select: "player_name,score,rarest_word_found,client_id,created_at",
       order: "score.desc,created_at.asc",
       limit: LEADERBOARD_LIMIT,
     });
-    if (mode === "endless") query.set("season", `eq.${season}`);
+    if (mode === "endless") query.set("season", `eq.${period}`);
+    if (mode === "daily") query.set("day", `eq.${new Date(period * 86400000).toISOString().slice(0, 10)}`);
     const response = await this.request(`${tableForMode(mode)}?${query}`);
     if (!response.ok) throw new Error(await errorMessage(response));
     const clientId = this.profileManager.profile.client_id;
@@ -68,12 +76,12 @@ export class LeaderboardClient {
     }));
   }
 
-  async load(mode, season) {
-    this.rows = await this.fetchLeaderboard(mode, season);
+  async load(mode, period) {
+    this.rows = await this.fetchLeaderboard(mode, period);
     this.rank = this.rows.find((r) => r.is_me)?.rank ?? null;
   }
 
-  async refresh(mode = this.mode, season = ENDLESS_SEASON) {
+  async refresh(mode = this.mode, period = currentPeriod(mode)) {
     this.mode = mode;
     if (!this.isConfigured()) {
       this.error = "Offline mode (Supabase not configured)";
@@ -82,7 +90,7 @@ export class LeaderboardClient {
     this.loading = true;
     this.error = null;
     try {
-      await this.load(mode, season);
+      await this.load(mode, period);
     } catch (err) {
       console.warn("Leaderboard refresh error:", err);
       this.error = navigator.onLine === false
@@ -93,7 +101,7 @@ export class LeaderboardClient {
     }
   }
 
-  async submitAndRefresh(wordLog, mode = this.mode, durationMs = 120000) {
+  async submitAndRefresh(wordLog, mode = this.mode, durationMs = 120000, period = currentPeriod(mode)) {
     this.mode = mode;
     this.rank = null;
     const profile = this.profileManager.profile;
@@ -117,7 +125,7 @@ export class LeaderboardClient {
       p_client_id: profile.client_id,
       p_player_name: profile.player_name || "Unknown",
       p_mode: mode,
-      p_season: mode === "endless" ? ENDLESS_SEASON : 0,
+      p_season: period,
       p_duration_ms: Math.round(durationMs),
       p_words: postedWords(wordLog),
     };
@@ -135,7 +143,7 @@ export class LeaderboardClient {
           : "Couldn't reach the leaderboard. Your score is saved and will be posted later.";
         return;
       }
-      await this.load(mode);
+      await this.load(mode, period);
     } catch (err) {
       console.warn("Leaderboard submit error:", err);
       this.error = err instanceof Error ? err.message : String(err);
@@ -202,5 +210,6 @@ async function errorMessage(response) {
 }
 
 function tableForMode(mode) {
+  if (mode === "daily") return "daily_leaderboard";
   return mode === "time_attack" ? "timetrial_leaderboard" : "endless_leaderboard";
 }

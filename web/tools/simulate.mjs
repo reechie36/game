@@ -36,8 +36,8 @@ const RULES = {
 export const vocabularyFor = (skill) =>
   [...WORD_TIERS].filter(([w, t]) => t <= skill.maxTier && w.length <= skill.maxLen).map(([w]) => w);
 
-export function playGame(rules, skill, vocabulary, mode = "endless") {
-  const board = new Board(0, mode);
+export function playGame(rules, skill, vocabulary, mode = "endless", day = null) {
+  const board = new Board(0, mode, undefined, day);
   board.mode_config = rules;
   let now = 0;
   const run = (ms) => {

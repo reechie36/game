@@ -3,6 +3,7 @@
  * 1:1 port of Python letter_rise/board.py & models.py (pure logic, no DOM).
  */
 
+import { DailyLetters } from "./daily.js";
 import {
   BINGO_BONUS_MULTIPLIER,
   BOARD_BOTTOM_Y,
@@ -115,7 +116,10 @@ export class ScorePopup {
  * Main game board managing stack rows, falling letters, timers, and score.
  */
 export class Board {
-  constructor(now = 0, mode = "endless", layout = LAYOUTS.square) {
+  /** `day` picks the letters of the daily challenge; see daily.js */
+  constructor(now = 0, mode = "endless", layout = LAYOUTS.square, day = null) {
+    this.day = day;
+    this.daily = day === null ? null : new DailyLetters(day);
     this.layout = layout;
     this.mode = GAME_MODES[mode] ? mode : "endless";
     this.mode_config = GAME_MODES[this.mode];
@@ -269,17 +273,25 @@ export class Board {
     this.last_spawn = now;
     const minX = Math.floor(CELL / 2);
     const maxX = this.layout.width - Math.floor(CELL / 2);
-    const x = Math.floor(Math.random() * (maxX - minX + 1)) + minX;
-    this.falling.push(new FallingLetter(randomLetter(), x, SPAWN_Y));
+    const place = this.daily ? this.daily.nextPlace() : Math.random();
+    const x = Math.floor(place * (maxX - minX + 1)) + minX;
+    const letter = this.daily ? this.daily.nextLetter() : randomLetter();
+    this.falling.push(new FallingLetter(letter, x, SPAWN_Y));
   }
 
   maybe_spawn_multiplier(now) {
     const tokenCount = this.falling.filter((fl) => fl instanceof MultiplierToken).length;
     if (tokenCount >= MAX_MULTIPLIER_TOKENS) return;
-    if (now - this.last_multiplier_spawn_check < MULTIPLIER_SPAWN_CHECK_MS) return;
-    this.last_multiplier_spawn_check = now;
-    if (Math.random() >= MULTIPLIER_SPAWN_CHANCE) return;
-    const value = Math.random() < 0.7 ? 2 : 3;
+    let value;
+    if (this.daily) {
+      value = this.daily.nextTile(this.active_elapsed_ms(now));
+      if (!value) return;
+    } else {
+      if (now - this.last_multiplier_spawn_check < MULTIPLIER_SPAWN_CHECK_MS) return;
+      this.last_multiplier_spawn_check = now;
+      if (Math.random() >= MULTIPLIER_SPAWN_CHANCE) return;
+      value = Math.random() < 0.7 ? 2 : 3;
+    }
     const minX = Math.floor(CELL / 2);
     const maxX = this.layout.width - Math.floor(CELL / 2);
     const x = Math.floor(Math.random() * (maxX - minX + 1)) + minX;

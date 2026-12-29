@@ -9,7 +9,8 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { GAME_MODES, TIER_MULTIPLIERS } from "../src/config.js";
-import { WORD_TIERS } from "../src/data.js";
+import { DailyLetters, today } from "../src/daily.js";
+import { CUMULATIVE_WEIGHTS, LETTER_POOL, TOTAL_WEIGHT, WORD_TIERS } from "../src/data.js";
 import { BLOCKED_NAMES, cleanName } from "../src/profile.js";
 import { postedWords } from "../src/leaderboard.js";
 import { generate, SQL_FILE } from "./generate_score_sql.mjs";
@@ -90,6 +91,55 @@ await db.exec("set role anon");
 assert.strictEqual(await post({ words: [["quiz", 2, 3]] }), 132);
 console.log("  ✓ all words, rarities and bonus tiles");
 
+// The daily challenge: the database must know exactly what fell
+await db.exec("reset role");
+const day = today();
+const seen = {};
+let tileCount = 0;
+for (let d = day - 200; d < day + 200; d++) {
+  const daily = new DailyLetters(d);
+  const letters = Array.from({ length: 190 }, () => daily.nextLetter()).join("");
+  const tiles = daily.tiles.map((t) => t.value).join("");
+  const { rows: [row] } = await db.query("select private.daily_letters($1, 190) l, private.daily_tiles($1, 120) t", [d]);
+  assert.strictEqual(row.l, letters, `letters of day ${d}`);
+  assert.strictEqual(row.t, tiles, `tiles of day ${d}`);
+  assert.ok(!seen[letters.slice(0, 12)], "two days start the same");
+  seen[letters.slice(0, 12)] = letters;
+  tileCount += tiles.length;
+}
+const all = Object.values(seen).join("");
+LETTER_POOL.forEach((letter, i) => {
+  const expected = (CUMULATIVE_WEIGHTS[i] - (CUMULATIVE_WEIGHTS[i - 1] || 0)) / TOTAL_WEIGHT;
+  const actual = (all.split(letter).length - 1) / all.length;
+  assert.ok(Math.abs(actual - expected) < 0.006, `${letter}: ${actual} instead of ${expected}`);
+});
+assert.ok(tileCount / 400 > 2.4 && tileCount / 400 < 3.6, `tiles per day: ${tileCount / 400}`);
+await db.exec("set role anon");
+
+for (const d of [day, day - 1]) {
+  for (const skill of Object.values(SKILLS)) {
+    for (let i = 0; i < 4; i++) {
+      const { board, minutes } = playGame(GAME_MODES.daily, skill, vocabularyFor(skill), "daily", d);
+      if (!board.word_log.length) continue;
+      const game = { mode: "daily", season: d, ms: Math.round(minutes * 60000), words: postedWords(board.word_log), client: randomUUID() };
+      assert.ok(Math.abs((await post(game)) - board.score) < 0.01, "daily score");
+      await refused(game, /already have a score/);
+    }
+  }
+}
+const fell = new DailyLetters(day);
+const counts = {};
+for (let i = 0; i < 190; i++) { const l = fell.nextLetter(); counts[l] = (counts[l] || 0) + 1; }
+const useTooMany = Array.from({ length: Math.floor((counts.i || 0) / 1) + 1 }, () => ["i"]);
+const dailyGame = { mode: "daily", season: day, ms: 120000 };
+await refused({ ...dailyGame, words: useTooMany }, /did not fall/);
+await refused({ ...dailyGame, words: [["a", fell.tiles.some((t) => t.value === 3) ? 2 : 3], ["a", 2], ["a", 2], ["a", 2], ["a", 2], ["a", 2], ["a", 3], ["a", 3]] }, /did not fall/);
+await refused({ ...dailyGame, season: day - 2, words: [["a"]] }, /closed/);
+await refused({ ...dailyGame, season: day + 2, words: [["a"]] }, /closed/);
+await refused({ ...dailyGame, season: null, words: [["a"]] }, /closed/);
+await assert.rejects(db.query("insert into public.daily_leaderboard (day, player_name, score, client_id, duration_ms) values (now(), 'x', 9, gen_random_uuid(), 1)"), /permission denied/);
+console.log("  ✓ daily: same letters in game and database, one score per day");
+
 const many = (n, word) => Array.from({ length: n }, () => [word]);
 await refused({ words: [["xqz"]] }, /Unknown word/);
 await refused({ words: [["CAT"]] }, /Unknown word/);
@@ -108,7 +158,8 @@ await refused({ words: Array.from({ length: 10 }, () => ["cat", 3, 3]) }, /More 
 await refused({ mode: "time_attack", ms: 60000 }, /02:00/);
 await refused({ mode: "time_attack", ms: 3600000, words: many(40, "quizzes") }, /More letters/);
 await refused({ season: 1 }, /season/);
-await refused({ mode: "daily" }, /season/);
+await refused({ mode: "daily" }, /closed/);
+await refused({ mode: "weekly" }, /season/);
 await refused({ client: null }, /Incomplete/);
 console.log("  ✓ impossible and malformed games refused");
 
