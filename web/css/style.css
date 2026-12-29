@@ -390,12 +390,12 @@ input {
   position: absolute;
   top: -12vh;
   left: var(--x);
-  color: var(--accent-gold);
+  color: var(--ink, var(--accent-gold));
   font-size: var(--size);
   font-weight: bold;
   line-height: 1;
-  opacity: 0.14;
-  text-shadow: 0 0 14px color-mix(in srgb, var(--accent-gold) 55%, transparent);
+  opacity: 0.6;
+  text-shadow: 0 0 14px color-mix(in srgb, var(--ink, var(--accent-gold)) 55%, transparent);
   animation: menu-letter-fall var(--duration) linear var(--delay) infinite;
 }
 
@@ -411,8 +411,37 @@ input {
 @media (prefers-reduced-motion: reduce) {
   .menu-rain-letter {
     animation: none;
-    opacity: 0.08;
-    transform: translateY(38vh);
+    opacity: 0.3;
+    transform: translateY(var(--rest, 38vh));
+  }
+}
+
+/* Frosted glass for the screens with falling letters behind them. Everything
+   inside picks up the see-through colours from the two variables. */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root:not([data-effects="off"]) .menu-letter-rain + .overlay-panel {
+    --btn-glass: color-mix(in srgb, var(--btn-bg) 45%, transparent);
+    --cell-glass: color-mix(in srgb, var(--cell-empty) 45%, transparent);
+    background: linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--text-color) 9%, transparent),
+      color-mix(in srgb, var(--bg-color) 40%, transparent) 45%
+    );
+    border: 1px solid color-mix(in srgb, var(--text-color) 22%, transparent);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35),
+      inset 0 1px 0 color-mix(in srgb, var(--text-color) 20%, transparent);
+    -webkit-backdrop-filter: blur(4px) saturate(1.5);
+    backdrop-filter: blur(4px) saturate(1.5);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-effects="off"]) .menu-letter-rain + .overlay-panel {
+    --btn-glass: initial;
+    --cell-glass: initial;
+    background: color-mix(in srgb, var(--bg-color) 55%, var(--cell-empty));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 
@@ -525,7 +554,7 @@ input {
 }
 
 .menu-btn {
-  background: var(--btn-bg);
+  background: var(--btn-glass, var(--btn-bg));
   border: 2px solid var(--grid-line);
   color: var(--text-color);
   font-family: 'Fira Mono', monospace;
@@ -561,7 +590,7 @@ input {
 .input-field {
   width: 100%;
   max-width: 440px;
-  background: var(--cell-empty);
+  background: var(--cell-glass, var(--cell-empty));
   border: 2px solid var(--accent-gold);
   border-radius: 8px;
   padding: 14px 18px;
@@ -627,7 +656,7 @@ input {
 }
 
 .theme-select {
-  background: var(--cell-empty);
+  background: var(--cell-glass, var(--cell-empty));
   border: 2px solid var(--grid-line);
   border-radius: 6px;
   color: var(--text-color);
@@ -790,7 +819,7 @@ input {
   gap: 4px;
   padding: 10px 4px;
   border-radius: 8px;
-  background: var(--cell-empty);
+  background: var(--cell-glass, var(--cell-empty));
   text-align: center;
   min-width: 0;
 }
@@ -908,7 +937,7 @@ input {
   border: 1px solid var(--grid-line);
   border-bottom: 3px solid var(--tier);
   border-radius: 8px;
-  background: var(--cell-empty);
+  background: var(--cell-glass, var(--cell-empty));
   color: var(--text-color);
   font-family: inherit;
   font-size: 11px;
@@ -963,7 +992,7 @@ input {
   height: 10px;
   overflow: hidden;
   border-radius: 5px;
-  background: var(--cell-empty);
+  background: var(--cell-glass, var(--cell-empty));
 }
 
 .wordbook-progress div {
@@ -988,7 +1017,7 @@ input {
   padding: 8px 10px;
   border-left: 4px solid var(--tier, var(--grid-line));
   border-radius: 6px;
-  background: var(--cell-empty);
+  background: var(--cell-glass, var(--cell-empty));
 }
 
 .word-card span,
@@ -1040,7 +1069,7 @@ input {
 }
 
 .word-card:hover {
-  background: var(--btn-bg);
+  background: var(--btn-glass, var(--btn-bg));
 }
 
 .results-words:not(:empty) {
@@ -1076,7 +1105,7 @@ input {
   padding: 4px 10px;
   border-left: 4px solid var(--tier);
   border-radius: 6px;
-  background: var(--cell-empty);
+  background: var(--cell-glass, var(--cell-empty));
 }
 
 .guide-examples {

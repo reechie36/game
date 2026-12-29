@@ -745,6 +745,26 @@ const scenarios = {
     }
   }],
 
+  "menus: glass over the falling letters, solid when effects are off": [PHONE, async (p) => {
+    const look = (id) => p.eval(`(() => { const s = getComputedStyle(document.querySelector("#${id} .overlay-panel")); return s.backdropFilter + "|" + s.backgroundImage.slice(0, 6); })()`);
+    assert((await look("menu-overlay")).startsWith("blur"), "menu should be glass");
+    assert((await look("pause-overlay")).startsWith("none"), "pause must keep the board covered");
+    await sleep(300);
+    await p.shot("glass-menu");
+    for (const [name, open] of Object.entries({
+      settings: "shuffall.handleOpenSettings()", daily: "shuffall.openDaily()", book: "shuffall.openWordBook()", howto: "shuffall.openHowto(false)",
+    })) {
+      await p.eval(`shuffall.switchState("menu"); ${open}; 0`);
+      await sleep(150);
+      await p.shot(`glass-${name}`);
+    }
+    await p.eval(`shuffall.handleThemeChange("gruvbox-light"); shuffall.switchState("menu"); 0`);
+    await sleep(150);
+    await p.shot("glass-light");
+    await p.eval(`shuffall.handleEffectsChange("off"); 0`);
+    assert((await look("menu-overlay")) === "none|none", `effects off: ${await look("menu-overlay")}`);
+  }],
+
   "learning: results, better words, meanings": [PHONE, async (p) => {
     // Stand-in for Wiktionary, using the shape and markup of its real answers
     await p.eval(`(() => {
@@ -820,10 +840,10 @@ const scenarios = {
 
     await p.eval(`shuffall.handleEffectsChange("full")`);
     await p.play();
-    await p.eval("shuffall.board.end_reason = 'top_out'; shuffall.board.game_over = true; shuffall.handleGameOver(); 0");
-    await p.tap([200, 400]);
-    assert((await p.state()) === "ending", "a tap already in flight must not skip");
-    await sleep(350);
+    await p.eval("shuffall.board.end_reason = 'top_out'; shuffall.board.game_over = true; shuffall.handleGameOver(); shuffall.endingUntil += 60000; 0");
+    // Straight after the end, whatever the drawing speed of this machine
+    assert(await p.eval(`shuffall.endingStart = performance.now(); window.dispatchEvent(new PointerEvent("pointerdown")); shuffall.state === "ending"`), "a tap already in flight must not skip");
+    await p.eval("shuffall.endingStart -= 350; 0");
     await p.tap([200, 400]);
     assert((await p.state()) === "game_over", "a tap should skip the collapse");
   }],

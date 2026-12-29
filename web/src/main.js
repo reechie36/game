@@ -60,7 +60,7 @@ class GameApp {
     this.targets = new TargetStrip(this.wordBook);
     this.leaderboard = new LeaderboardClient(this.profileManager);
     this.effects = new Effects(document.getElementById("app-container"));
-    this.effects.setLevel(profile.effects);
+    this.setEffectsLevel(profile.effects);
     this.renderer = new Renderer(this.canvas, this.effects);
     this.board = new Board(performance.now());
 
@@ -430,7 +430,12 @@ class GameApp {
 
   handleEffectsChange(level) {
     this.profileManager.setEffects(level);
+    this.setEffectsLevel(level);
+  }
+
+  setEffectsLevel(level) {
     this.effects.setLevel(level);
+    document.documentElement.dataset.effects = level; // "off" also turns off the glass
   }
 
   handleVibrationToggle() {
