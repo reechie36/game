@@ -23,7 +23,6 @@ export class UIManager {
     this.onWordBook = options.onWordBook || (() => {});
     this.onHowtoDone = options.onHowtoDone || (() => {});
     this.onEditName = options.onEditName || (() => {});
-    this.onConfirm = options.onConfirm || (() => {});
     this.onNameSubmit = options.onNameSubmit || (() => {});
     this.onNameCancel = options.onNameCancel || (() => {});
     this.onPublicToggle = options.onPublicToggle || (() => {});
@@ -53,8 +52,6 @@ export class UIManager {
     this.pauseOverlay = document.getElementById("pause-overlay");
     this.gameoverOverlay = document.getElementById("gameover-overlay");
 
-    this.btnConfirm = document.getElementById("btn-confirm");
-    this.confirmWord = document.getElementById("confirm-word");
     this.hudScore = document.getElementById("hud-score");
     this.hudTime = document.getElementById("hud-time");
     this.howtoOverlay = document.getElementById("howto-overlay");
@@ -180,7 +177,6 @@ export class UIManager {
     this.btnWordbookBack.addEventListener("click", () => this.onMenu());
     this.btnMenuHowto.addEventListener("click", () => this.onHowto());
     this.btnHowtoOk.addEventListener("click", () => this.onHowtoDone());
-    this.btnConfirm.addEventListener("click", () => this.onConfirm());
     this.btnSettingsPublic.addEventListener("click", () => this.onPublicToggle());
     this.effectsSelect.addEventListener("change", (e) => this.onEffectsChange(e.target.value));
     this.btnSettingsVibration.addEventListener("click", () => this.onVibrationToggle());
@@ -392,13 +388,18 @@ export class UIManager {
       : "Your game is waiting.";
   }
 
-  /** Show the word Space / Confirm would act on ("" when there is none). */
-  setCandidateWord(word) {
-    if (word === this.candidateWord) return;
-    this.candidateWord = word;
-    this.confirmHint.classList.toggle("has-candidate", Boolean(word));
-    this.btnConfirm.disabled = !word;
-    this.confirmWord.textContent = word ? word.toUpperCase() : "TAP A WORD";
+  /** Light up the hint while there is a word to confirm. */
+  setCandidate(active) {
+    if (active === this.hasCandidate) return;
+    this.hasCandidate = active;
+    this.confirmHint.classList.toggle("has-candidate", active);
+  }
+
+  /** Fade the hint about confirming words in or out. */
+  setHint(visible) {
+    if (visible === this.hintVisible) return;
+    this.hintVisible = visible;
+    this.confirmHint.classList.toggle("faded", !visible);
   }
 
   setCountdown(seconds) {

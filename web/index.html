@@ -43,13 +43,8 @@
         <canvas id="game-canvas" aria-label="Shuffall game board"></canvas>
         <div id="start-countdown" class="start-countdown hidden" aria-live="assertive"></div>
       </div>
-      <!-- Mouse players get the hint line, touch players the confirm button. -->
       <div id="action-bar">
-        <p id="confirm-hint" class="confirm-hint">Tap a word twice or press Space to confirm.</p>
-        <button id="btn-confirm" class="confirm-btn" type="button" disabled>
-          <span class="confirm-label">CONFIRM</span>
-          <span id="confirm-word" class="confirm-word">TAP A WORD</span>
-        </button>
+        <p id="confirm-hint" class="confirm-hint">Tap a word twice<span class="kbd-hint"> or press Space</span> to confirm.</p>
       </div>
     </div>
 
@@ -141,7 +136,7 @@
         <h2 class="title-large">HOW TO PLAY</h2>
         <ol class="howto-list">
           <li><strong>Drag</strong> falling letters into the grid to spell words of up to 7 letters.</li>
-          <li><strong>Confirm</strong> a word by tapping it twice<span class="kbd-hint"> or pressing Space</span><span class="touch-hint"> or with the Confirm button</span>.</li>
+          <li><strong>Confirm</strong> a word by tapping it twice<span class="kbd-hint"> or pressing Space</span>.</li>
           <li><strong>Score all 7 cells</strong> of a row to clear it. Rarer words score more.</li>
           <li>Wrong words <strong>lock red</strong>. Score a word right next to them to unlock.</li>
           <li>New rows push up from below. Don't stay above the <strong>red line</strong> for 10 seconds!</li>

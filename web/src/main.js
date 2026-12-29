@@ -31,6 +31,7 @@ const BUZZ = {
   warning: 60,
   game_over: 120,
 };
+const HINT_MS = 8000; // how long each game shows how to confirm a word
 const SKIP_GUARD_MS = 300; // ignore taps already in flight when the game ends
 
 class GameApp {
@@ -96,7 +97,6 @@ class GameApp {
       onWordBook: () => this.openWordBook(),
       onHowtoDone: () => this.closeHowto(),
       onEditName: () => this.handleEditName(),
-      onConfirm: () => this.inputHandler.confirmCurrentSegment(),
       onNameSubmit: (name) => this.handleNameSubmit(name),
       onNameCancel: () => this.handleNameCancel(),
       onPublicToggle: () => this.handlePublicToggle(),
@@ -690,11 +690,9 @@ class GameApp {
         );
         this.targets.update(this.board.score, now);
         this.ui.updateHud(this.board, now, dt, this.effects.level !== "off");
-        this.ui.setCandidateWord(
-          candidate
-            ? this.board.rows[candidate[0]].segmentWord(candidate[1], candidate[2])
-            : ""
-        );
+        // New players keep the hint until they have scored a word
+        this.ui.setHint(this.board.active_elapsed_ms(now) < HINT_MS || this.wordBook.size === 0);
+        this.ui.setCandidate(Boolean(candidate));
       }
 
       requestAnimationFrame(frame);

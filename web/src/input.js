@@ -9,7 +9,7 @@ import { FallingLetter, MultiplierToken } from "./board.js";
 const TOUCH_SLOP = 8; // movement below this is a tap, not a drag
 const MOUSE_SLOP = 3;
 const MIN_TOUCH_TARGET = 48;
-const DOUBLE_TAP_MS = 350;
+const DOUBLE_TAP_MS = 450;
 const SNAP_DISTANCE = CELL * 0.75; // board units, centre to centre
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -138,7 +138,7 @@ export class InputHandler {
     }
   }
 
-  /** What Space / the confirm button would act on right now. */
+  /** What Space would act on right now. */
   getActiveCandidate() {
     if (this.dragging) return null;
     const cell = this.findGridCellAt(this.hoverPos);
@@ -259,12 +259,12 @@ export class InputHandler {
     const row = cell ? this.board.rows[cell[0]] : null;
     const now = performance.now();
 
-    // Double tap on a word confirms it
+    // Two quick taps anywhere on a word confirm it
     const last = this.lastTap;
     this.lastTap = cell ? { row, col: cell[1], time: now } : null;
-    if (cell && last && last.row === row && last.col === cell[1] && now - last.time < DOUBLE_TAP_MS) {
+    if (cell && last && last.row === row && now - last.time < DOUBLE_TAP_MS) {
       const run = this.runAt(cell[0], cell[1]);
-      if (run) {
+      if (run && run[1] <= last.col && last.col <= run[2]) {
         this.board.try_clear_segment(run[0], run[1], run[2], now);
         this.lastTap = null;
         this.selection = null;
@@ -351,6 +351,7 @@ export class InputHandler {
   handlePointerUp(e) {
     if (!this.dragging || e.pointerId !== this.drag.pointerId) return;
     this.dragTo(e);
+    if (this.drag.moved) this.lastTap = null; // that was a drag, not a tap
     if (!this.drag.touch) {
       const at = this.locate(e);
       this.hoverPos = this.clampPos(at.x, at.y);

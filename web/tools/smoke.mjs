@@ -218,7 +218,7 @@ const scenarios = {
     assert((await p.state()) === "playing", "how-to-play should show only once");
   }],
 
-  "touch: drag, select and confirm button": [PHONE, async (p) => {
+  "touch: drag, then tap twice to confirm; the hint fades": [PHONE, async (p) => {
     await p.play();
     await p.fill(0, "ca");
     await p.spawn("t", 300, 200);
@@ -235,15 +235,33 @@ const scenarios = {
     await p.shot("phone-drag");
     await p.touch("touchEnd", []);
     assert((await p.rowText(0)) === "cat....", `expected cat, got ${await p.rowText(0)}`);
-    await sleep(60);
-    assert((await p.eval("shuffall.ui.confirmWord.textContent")) === "CAT", "button should show CAT");
     await p.shot("phone-confirm");
-    await p.tap(await p.eval(`(() => {
-      const r = shuffall.ui.btnConfirm.getBoundingClientRect();
-      return [r.left + r.width / 2, r.top + r.height / 2];
-    })()`));
+    // Two different tiles of the word, as a thumb would
+    await sleep(500);
+    await p.tap(await p.cell(0, 0));
+    await p.tap(await p.cell(0, 2));
     await retry(() => p.eval("shuffall.board.score > 0"), "word scored", 3000);
     await p.shot("phone-score");
+    const faded = () => p.eval(`document.getElementById("confirm-hint").classList.contains("faded")`);
+    assert(!(await faded()), "the hint should show at first");
+    await p.eval("shuffall.board.started_at -= 8000; 0");
+    await retry(faded, "hint to fade", 2000);
+    await p.shot("phone-no-hint");
+    // Someone who never scored a word still needs it
+    await p.eval("shuffall.wordBook.words.clear(); 0");
+    await retry(async () => !(await faded()), "hint to stay for new players", 2000);
+
+    // Moving two tiles in quick succession must not confirm anything
+    await p.eval("shuffall.board.words_made = 0; 0");
+    await p.fill(0, "dog");
+    const [d, o] = [await p.cell(0, 0), await p.cell(0, 1)];
+    await p.touch("touchStart", [d]);
+    await p.touch("touchMove", [[d[0] + 20, d[1] - 60]]);
+    await p.touch("touchMove", [d]);
+    await p.touch("touchEnd", []);
+    await p.tap(o);
+    await sleep(700);
+    assert((await p.eval("shuffall.board.words_made")) === 0 && (await p.rowText(0)).startsWith("dog"), "a drag is not a tap");
   }],
 
   "touch: taps keep tiles in place, double tap confirms": [PHONE, async (p) => {
@@ -300,9 +318,9 @@ const scenarios = {
       await sleep(200);
       const problem = await p.eval(`(() => {
         const box = (id) => document.getElementById(id).getBoundingClientRect();
-        const c = box("game-canvas"), h = box("pause-btn-hud"), b = box("btn-confirm");
+        const c = box("game-canvas"), h = box("pause-btn-hud"), b = box("confirm-hint");
         if (c.left < -1 || c.right > innerWidth + 1 || c.top < -1 || c.bottom > innerHeight + 1) return "board off screen";
-        if (b.height < 44 || b.bottom > innerHeight || b.right > innerWidth) return "confirm button off screen";
+        if (b.height < 10 || b.bottom > innerHeight || b.right > innerWidth || b.left < 0) return "hint off screen";
         const hit = (a) => a.left < c.right - 1 && a.right > c.left + 1 && a.top < c.bottom - 1 && a.bottom > c.top + 1;
         if (hit(h) || hit(b)) return "controls overlap the board";
         const score = box("hud-score"), time = box("hud-time");
@@ -716,11 +734,12 @@ const scenarios = {
         assert(!fits[0], "strip expected on a tall phone");
         const m = JSON.parse(await p.eval(`(() => {
           const r = (id) => document.getElementById(id).getBoundingClientRect();
-          const s = r("target-strip"), b = r("btn-confirm");
-          return JSON.stringify({ top: s.top, bottom: innerHeight - b.bottom, gap: r("pause-btn-hud").top - s.bottom,
-            left: r("hud-score").left - b.left, right: r("hud-time").right - b.right });
+          const s = r("target-strip"), c = r("game-canvas"), b = shuffall.board, k = c.width / b.layout.width;
+          const first = b.cell_rect(0, 0), last = b.cell_rect(0, 6);
+          return JSON.stringify({ top: s.top, bottom: innerHeight - (c.top + (first.y + first.height) * k), gap: r("pause-btn-hud").top - s.bottom,
+            left: r("hud-score").left - (c.left + first.x * k), right: r("hud-time").right - (c.left + (last.x + last.width) * k) });
         })()`));
-        assert(Math.abs(m.top - m.bottom) <= 2 && m.gap >= 16 && Math.abs(m.left) <= 1 && Math.abs(m.right) <= 1, `uneven margins: ${JSON.stringify(m)}`);
+        assert(Math.abs(m.top - m.bottom) <= 4 && m.gap >= 16 && Math.abs(m.left) <= 1 && Math.abs(m.right) <= 1, `uneven margins: ${JSON.stringify(m)}`);
       }
       if (height < 640) assert(fits[0], `strip should be hidden at ${width}x${height}`);
     }

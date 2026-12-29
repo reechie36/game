@@ -8,8 +8,8 @@
 import { LAYOUTS } from "./config.js";
 
 export const HUD_H = 56; // portrait: strip above the board
-export const ACTION_H = 84; // portrait: strip below the board
-export const STRIP_H = 84; // target line with its margins, only where height is left over
+export const ACTION_H = 44; // portrait: hint below the board
+export const STRIP_H = 104; // target line with its margins, only where height is left over
 export const SIDE_W = 112; // landscape: column on each side of the board
 
 /**

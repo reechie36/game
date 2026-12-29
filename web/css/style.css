@@ -286,12 +286,8 @@ input {
 .layout-portrait #action-bar {
   position: static;
   width: 100%;
-  height: 84px;
+  height: 44px;
   flex: none;
-}
-
-.layout-portrait .confirm-btn {
-  width: calc(var(--stage-w) - 2 * var(--board-edge, 16px));
 }
 
 .layout-landscape .hud,
@@ -323,7 +319,7 @@ input {
   padding: 0 12px;
   text-align: center;
   white-space: nowrap;
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, opacity 0.6s ease;
 }
 
 /* A selectable run is under the cursor: nudge the hint up so the player knows
@@ -332,82 +328,15 @@ input {
   color: var(--accent-gold);
 }
 
-/* Touch players get this button instead of the hint line. */
-.confirm-btn {
-  display: none;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  width: min(100%, 340px);
-  min-height: 60px;
-  padding: 6px 12px;
-  border-radius: 12px;
-  border: 2px solid var(--accent-gold);
-  background: var(--accent-gold);
-  color: rgb(28, 24, 14);
-  font-family: inherit;
-  pointer-events: auto;
-  cursor: pointer;
-}
-
-.confirm-label {
-  font-size: 11px;
-  letter-spacing: 0.12em;
-}
-
-.confirm-word {
-  font-size: 20px;
-  font-weight: bold;
-  letter-spacing: 0.08em;
-}
-
-.confirm-btn:active {
-  transform: scale(0.97);
-}
-
-.confirm-btn:disabled {
-  background: transparent;
-  border-color: var(--grid-line);
-  color: color-mix(in srgb, var(--text-color) 55%, transparent);
-}
-
-.confirm-btn:disabled .confirm-label {
-  display: none;
-}
-
-.confirm-btn:disabled .confirm-word {
-  font-size: 14px;
-  font-weight: normal;
-}
-
-.layout-landscape .confirm-btn {
-  min-height: 96px;
-}
-
-.layout-landscape .confirm-word {
-  font-size: 15px;
-  letter-spacing: 0;
-}
-
-.layout-landscape .confirm-btn:disabled .confirm-word {
-  font-size: 13px;
-}
-
-.touch-hint {
-  display: none;
+.confirm-hint.faded {
+  opacity: 0;
 }
 
 @media (hover: none) and (pointer: coarse) {
-  .confirm-btn {
-    display: flex;
+  .confirm-hint {
+    font-size: 14px;
   }
 
-  .touch-hint {
-    display: inline;
-  }
-
-  .confirm-hint,
   .kbd-hint {
     display: none;
   }
@@ -1284,12 +1213,12 @@ input {
 }
 
 /* Part of the column here, so the space above and below stays even. The top
-   margin matches the space under the confirm button. */
+   margin matches the space the hint takes under the grid. */
 .layout-portrait.has-strip .target-strip {
   display: block;
   position: static;
   flex: none;
-  margin: 12px 0 14px;
+  margin: 56px 0 14px;
   transform: none;
 }
 
