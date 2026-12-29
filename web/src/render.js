@@ -1,5 +1,5 @@
 /**
- * Canvas 2D Renderer for Letter Rise.
+ * Canvas 2D Renderer for Shuffall.
  * Implements 1:1 visual parity with Python/Pygame draw() sequence.
  */
 

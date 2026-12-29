@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate reference test vectors from Python Letter Rise for parity testing."""
+"""Generate reference test vectors from the Python edition for parity testing."""
 
 import json
 import sys

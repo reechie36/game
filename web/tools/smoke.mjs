@@ -575,10 +575,11 @@ const scenarios = {
     const text = (id) => p.eval(`document.getElementById("${id}").textContent`);
     await p.eval(`import("/web/src/config.js").then(({ SUPABASE_CONFIG }) => {
       Object.assign(SUPABASE_CONFIG, { url: "http://leaderboard.test", anonKey: "k" });
-      window.posts = []; window.queries = [];
+      window.posts = []; window.queries = []; window.plays = [];
       const real = window.fetch;
       window.fetch = async (url, options = {}) => {
         if (!String(url).startsWith("http://leaderboard.test")) return real(url, options);
+        if (String(url).endsWith("count_play")) { plays.push(JSON.parse(options.body).p_mode); return Response.json(null); }
         if (options.method === "POST") { posts.push(JSON.parse(options.body)); return Response.json(5); }
         queries.push(decodeURIComponent(url));
         const me = shuffall.profileManager.profile.client_id;
@@ -629,6 +630,7 @@ const scenarios = {
     await p.click("btn-gameover-restart");
     await run([{ word: "dog", points: 5, multipliers: [] }]);
     assert((await p.eval("posts.length")) === 1, "practice must not be posted");
+    assert((await p.eval("plays.join()")) === "daily,daily_practice", await p.eval("plays.join()"));
     assert((await text("gameover-rank")) === "Practice run. Your ranked score is 5.", await text("gameover-rank"));
     assert(await p.eval(`document.getElementById("btn-gameover-share").hidden`), "no share for practice");
     await p.eval(`shuffall.switchState("menu")`);
@@ -669,6 +671,59 @@ const scenarios = {
       return a.length > 150 && c.length > 150 && (a.startsWith(c) || c.startsWith(a));
     })`);
     assert(same, "letters must not depend on the device");
+  }],
+
+  "targets: one goal at a time, only where there is room; plays are counted": [PHONE, async (p) => {
+    const strip = () => p.eval(`document.getElementById("target-strip").innerText`);
+    await p.eval(`import("/web/src/config.js").then(({ SUPABASE_CONFIG }) => {
+      Object.assign(SUPABASE_CONFIG, { url: "http://leaderboard.test", anonKey: "k" });
+      window.calls = [];
+      const real = window.fetch;
+      window.fetch = async (url, options = {}) => {
+        if (!String(url).startsWith("http://leaderboard.test")) return real(url, options);
+        if (options.method === "POST") { calls.push([String(url).split("/").pop(), options.body]); return new Response(null, { status: 204 }); }
+        const me = shuffall.profileManager.profile.client_id;
+        return Response.json([["a", "Ann", 90], ["b", "<b>Bo", 60], ["a", "Ann", 50], [me, "me", 40]].map(([client_id, player_name, score]) => ({ client_id, player_name, score })));
+      };
+      shuffall.profileManager.profile.personal_bests.endless = 40;
+    })`);
+    await p.play();
+    const at = async (score, text) => {
+      await p.eval(`shuffall.board.score = ${score}; 0`);
+      await retry(async () => (await strip()) === text, `"${text}", not "${await strip()}"`, 3000);
+    };
+    await at(12.5, "27.5 to beat your best");
+    await p.shot("target-strip");
+    await at(41, "19 to pass <b>Bo");
+    await at(60, "0.1 to pass <b>Bo");
+    await at(61, "29 to pass Ann");
+    await at(91, "Ahead of everyone!");
+    await p.eval(`(() => { const b = shuffall.wordBook; ["the","and","for","that","this","with","you"].forEach((w) => b.record(w, 5)); shuffall.targets.onNewWord("you", performance.now()); })()`);
+    await retry(async () => (await strip()) === "3 more Common words to reach 10", "word book goal", 3000);
+    assert((await p.eval("JSON.stringify(calls)")) === JSON.stringify([["count_play", '{"p_mode":"endless"}']]), `counted ${await p.eval("JSON.stringify(calls)")}`);
+
+    // Nothing may cover the board or leave the screen, on any phone
+    for (const [width, height] of [[390, 844], [390, 664], [360, 640], [320, 568], [412, 915], [844, 390]]) {
+      await p.cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+      await sleep(150);
+      const fits = JSON.parse(await p.eval(`(() => {
+        const r = (id) => document.getElementById(id).getBoundingClientRect();
+        const s = r("target-strip");
+        return JSON.stringify([s.height === 0, s.height === 0 || (s.top >= 0 && s.bottom <= r("hud").top + 1 && s.left >= 0 && s.right <= innerWidth)]);
+      })()`));
+      assert(fits[1], `strip does not fit at ${width}x${height}`);
+      if (height === 844) {
+        assert(!fits[0], "strip expected on a tall phone");
+        const m = JSON.parse(await p.eval(`(() => {
+          const r = (id) => document.getElementById(id).getBoundingClientRect();
+          const s = r("target-strip"), b = r("btn-confirm");
+          return JSON.stringify({ top: s.top, bottom: innerHeight - b.bottom, gap: r("pause-btn-hud").top - s.bottom,
+            left: r("hud-score").left - b.left, right: r("hud-time").right - b.right });
+        })()`));
+        assert(Math.abs(m.top - m.bottom) <= 2 && m.gap >= 16 && Math.abs(m.left) <= 1 && Math.abs(m.right) <= 1, `uneven margins: ${JSON.stringify(m)}`);
+      }
+      if (height < 640) assert(fits[0], `strip should be hidden at ${width}x${height}`);
+    }
   }],
 
   "learning: results, better words, meanings": [PHONE, async (p) => {

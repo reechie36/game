@@ -178,6 +178,15 @@ export class WordBook {
     return [...this.words.keys()].filter((word) => WORD_TIERS.get(word) === tier);
   }
 
+  /** How many words of one rarity exist. */
+  total(tier) {
+    if (!this.totals) {
+      this.totals = {};
+      for (const t of WORD_TIERS.values()) this.totals[t] = (this.totals[t] || 0) + 1;
+    }
+    return this.totals[tier] || 0;
+  }
+
   /** The next small milestone rather than a discouraging total. */
   goal(count, total) {
     return Math.min(GOALS.find((goal) => goal > count) ?? total, total);

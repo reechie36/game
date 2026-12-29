@@ -1,5 +1,5 @@
 /**
- * Web Audio API Engine for Letter Rise.
+ * Web Audio API Engine for Shuffall.
  * Preloads AudioBuffers, manages master GainNode, and unlocks on first interaction.
  */
 

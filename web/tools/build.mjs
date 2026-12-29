@@ -35,7 +35,8 @@ const files = fs
   .filter((entry) => entry.isFile())
   .map((entry) => path.relative(OUT, path.join(entry.parentPath ?? entry.path, entry.name)))
   .map((file) => file.split(path.sep).join("/"))
-  .filter((file) => !file.endsWith(".m4a"))
+  // Fetched on demand: music, and the picture for link previews
+  .filter((file) => !file.endsWith(".m4a") && file !== "assets/preview.png")
   .sort();
 
 const hash = createHash("sha256");

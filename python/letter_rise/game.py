@@ -1,4 +1,4 @@
-"""Pygame application loop and rendering for Letter Rise."""
+"""Pygame application loop and rendering for Shuffall."""
 
 import sys
 import threading
@@ -16,7 +16,7 @@ class Game:
     def __init__(self):
         pygame.mixer.pre_init(44100, -16, 2, 512)
         pygame.init()
-        pygame.display.set_caption("Letter Rise — Demo v2")
+        pygame.display.set_caption("Shuffall — Demo v2")
         self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
         self.clock = pygame.time.Clock()
         self.sounds = {}
@@ -145,7 +145,7 @@ class Game:
 
     def draw_menu(self):
         self.screen.fill(BG)
-        title = self.title_font.render("LETTER RISE", True, FALLING_COLOR)
+        title = self.title_font.render("SHUFFALL", True, FALLING_COLOR)
         self.screen.blit(title, title.get_rect(center=(SCREEN_W // 2, 140)))
         mouse_pos = pygame.mouse.get_pos()
         for index, label in enumerate(("PLAY", "LEADERBOARD", "SETTINGS", "QUIT")):

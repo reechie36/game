@@ -1,1 +1,1 @@
-"""Letter Rise game package."""
+"""Shuffall game package."""

@@ -76,6 +76,22 @@ export class LeaderboardClient {
     }));
   }
 
+  /** Other players' scores to aim for. Never fails: a game must not wait for it. */
+  async scoresToBeat(mode, period) {
+    if (!this.isConfigured()) return [];
+    return this.fetchLeaderboard(mode, period).catch(() => []);
+  }
+
+  /** Adds one to the day's total for a mode. Sends nothing about the player. */
+  countPlay(mode) {
+    if (!this.isConfigured()) return;
+    this.request("rpc/count_play", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ p_mode: mode }),
+    }).catch(() => {});
+  }
+
   async load(mode, period) {
     this.rows = await this.fetchLeaderboard(mode, period);
     this.rank = this.rows.find((r) => r.is_me)?.rank ?? null;

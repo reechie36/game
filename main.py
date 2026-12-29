@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launcher for Python Letter Rise from repository root."""
+"""Launcher for the Python edition of Shuffall from repository root."""
 
 import os
 import subprocess

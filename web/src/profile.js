@@ -5,7 +5,7 @@
 import { ENDLESS_SEASON } from "./config.js";
 import { FX_LEVELS } from "./effects.js";
 
-const STORAGE_KEY = "letter_rise_profile";
+const STORAGE_KEY = "letter_rise_profile"; // the old name: changing it would lose saved profiles
 const THEMES = new Set(["default", "gruvbox-dark", "gruvbox-light"]);
 
 // Also checked by the server: run tools/generate_score_sql.mjs after a change.

@@ -9,9 +9,13 @@ import { LAYOUTS } from "./config.js";
 
 export const HUD_H = 56; // portrait: strip above the board
 export const ACTION_H = 84; // portrait: strip below the board
+export const STRIP_H = 84; // target line with its margins, only where height is left over
 export const SIDE_W = 112; // landscape: column on each side of the board
 
-/** Returns { layout, width, height } with the board size in CSS pixels. */
+/**
+ * Returns { layout, width, height, edge, strip }: the board size and the space
+ * beside its grid in CSS pixels, and whether the target line fits above it.
+ */
 export function fitLayout(availW, availH) {
   let layout;
   let scale;
@@ -26,9 +30,13 @@ export function fitLayout(availW, availH) {
     scale = Math.min(availW / layout.width, availH / layout.height, 1);
   }
   scale = Math.max(scale, 0.2);
+  const height = Math.round(layout.height * scale);
+  const bars = layout === LAYOUTS.portrait ? HUD_H + ACTION_H : 0;
   return {
     layout,
     width: Math.round(layout.width * scale),
-    height: Math.round(layout.height * scale),
+    height,
+    edge: Math.round(layout.boardLeft * scale),
+    strip: layout !== LAYOUTS.landscape && availH - bars - height >= STRIP_H,
   };
 }

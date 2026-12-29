@@ -20,10 +20,13 @@ const sql = fs.readFileSync(SQL_FILE, "utf8");
 assert.ok(sql === (await generate()), "002_score_checks.sql is out of date: run generate_score_sql.mjs");
 
 // Supabase's editor takes "into iron" for a new table, even in a word list
-for (const [, name] of sql.matchAll(/\binto\s+([\w."]+)/gi)) {
+const pasted = ["002_score_checks", "003_close_direct_posting", "004_play_counts"]
+  .map((name) => fs.readFileSync(new URL(`../../supabase/${name}.sql`, import.meta.url), "utf8"))
+  .join("\n");
+for (const [, name] of pasted.matchAll(/\binto\s+([\w."]+)/gi)) {
   assert.match(name, /^(private|public)\.\w+$/, `"into ${name}" would confuse Supabase's editor`);
 }
-for (const [, name] of sql.matchAll(/\btable\s+(?:if\s+not\s+exists\s+)?([\w."]+)/gi)) {
+for (const [, name] of pasted.matchAll(/\btable\s+(?:if\s+not\s+exists\s+)?([\w."]+)/gi)) {
   assert.match(name, /^(private|public)\.\w+$/, `"table ${name}" would confuse Supabase's editor`);
 }
 
@@ -201,5 +204,21 @@ await assert.rejects(db.query("update public.endless_leaderboard set score = 1")
 await post();
 assert.ok((await count()) > 0, "reading must still work");
 console.log("  ✓ after 003, submit_score is the only way in");
+
+await db.exec("reset role");
+const counts4 = fs.readFileSync(new URL("../../supabase/004_play_counts.sql", import.meta.url), "utf8");
+await db.exec(counts4);
+await db.exec("set role anon");
+for (const mode of ["endless", "endless", "daily_practice"]) await db.query("select public.count_play($1)", [mode]);
+await assert.rejects(db.query("select public.count_play('x')"), /Unknown mode/);
+await assert.rejects(db.query("select public.count_play(null)"), /Unknown mode/);
+await assert.rejects(db.query("select * from private.play_counts"), /permission denied/);
+await db.exec("reset role");
+await db.exec(counts4); // running it twice must keep the counts
+assert.deepStrictEqual((await db.query("select mode, games from private.play_counts order by mode")).rows, [
+  { mode: "daily_practice", games: 1 },
+  { mode: "endless", games: 2 },
+]);
+console.log("  ✓ play counts");
 console.log("\n>>> SCORE CHECKS PASSED <<<");
 await db.close();

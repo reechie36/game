@@ -268,9 +268,10 @@ input {
 
 .layout-portrait .hud {
   position: static;
-  width: 100vw;
-  max-width: 640px;
+  /* Lines up with the grid; short phones have a narrow board, so more there */
+  width: min(100vw, max(var(--stage-w), 360px));
   height: 56px;
+  padding: 0 var(--board-edge, 16px);
   flex: none;
 }
 
@@ -287,6 +288,10 @@ input {
   width: 100%;
   height: 84px;
   flex: none;
+}
+
+.layout-portrait .confirm-btn {
+  width: calc(var(--stage-w) - 2 * var(--board-edge, 16px));
 }
 
 .layout-landscape .hud,
@@ -1251,4 +1256,43 @@ input {
 .share-status:empty,
 .menu-btn[hidden] {
   display: none;
+}
+
+/* One thing to aim for, in the empty space above the board */
+.target-strip {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 7px 16px;
+  overflow: hidden;
+  transform: translateX(-50%);
+  border: 1px solid var(--grid-line);
+  border-radius: 999px;
+  color: var(--accent-gold);
+  font-size: 14px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.has-strip.board-visible .target-strip {
+  display: block;
+}
+
+/* Part of the column here, so the space above and below stays even. The top
+   margin matches the space under the confirm button. */
+.layout-portrait.has-strip .target-strip {
+  display: block;
+  position: static;
+  flex: none;
+  margin: 12px 0 14px;
+  transform: none;
+}
+
+.has-strip:not(.board-visible) .target-strip {
+  visibility: hidden;
 }

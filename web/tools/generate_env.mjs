@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Injects environment variables from Vercel / environment into client-side env.js.
+ * Injects environment variables from the environment into client-side env.js.
  */
 
 import fs from "node:fs";

@@ -1,5 +1,5 @@
 """
-LETTER RISE — Quick Demo v2 (NOT the full game)
+SHUFFALL — Quick Demo v2 (NOT the full game)
 =================================================
 Implements the v2 design decisions worked out in planning:
 

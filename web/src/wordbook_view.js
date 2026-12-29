@@ -110,7 +110,7 @@ export class WordBookView {
   renderTier(tier) {
     const { book } = this;
     const words = book.found(tier);
-    const total = [...WORD_TIERS.values()].filter((t) => t === tier).length;
+    const total = book.total(tier);
     const parts = [
       el("p", "wordbook-about", `${TIER_NAMES[tier]} words score x${TIER_MULTIPLIERS[tier]}`),
       ...this.progress(words.length, book.goal(words.length, total), tierColor(tier)),

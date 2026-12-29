@@ -1,5 +1,5 @@
 /**
- * DOM Overlay and UI Manager for Letter Rise.
+ * DOM Overlay and UI Manager for Shuffall.
  */
 
 import { calculateWordScore, formatScore, WORD_TIERS } from "./data.js";
@@ -289,12 +289,14 @@ export class UIManager {
     this.nameHint.classList.add("warning");
   }
 
-  setLayout({ layout, width, height }) {
+  setLayout({ layout, width, height, edge, strip }) {
     const el = this.appContainer;
+    el.classList.toggle("has-strip", strip);
     for (const name of ["square", "portrait", "landscape"]) {
       el.classList.toggle(`layout-${name}`, name === layout.name);
     }
     el.style.setProperty("--stage-w", `${width}px`);
+    el.style.setProperty("--board-edge", `${edge}px`);
     el.style.setProperty("--stage-h", `${height}px`);
   }
 

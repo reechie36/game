@@ -1,7 +1,7 @@
 {
-  "name": "letter-rise",
+  "name": "shuffall",
   "version": "1.0.0",
-  "description": "Letter Rise - Word puzzle game (Web & Python)",
+  "description": "Shuffall - Word puzzle game (Web & Python)",
   "type": "module",
   "scripts": {
     "dev": "node web/tools/dev_server.mjs",

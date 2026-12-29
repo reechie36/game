@@ -15,6 +15,7 @@ import { setupPwa } from "./pwa.js";
 import { ProfileManager } from "./profile.js";
 import { GAME_MODES, TIER_NAMES } from "./config.js";
 import { Renderer } from "./render.js";
+import { TargetStrip } from "./targets.js";
 import { WordDialog } from "./word_dialog.js";
 import { WordBook } from "./wordbook.js";
 import { WordBookView } from "./wordbook_view.js";
@@ -55,6 +56,7 @@ class GameApp {
     this.wordBook = new WordBook();
     this.wordBookView = new WordBookView(this.wordBook, (word) => this.wordDialog.open(word));
     this.wordDialog = new WordDialog();
+    this.targets = new TargetStrip(this.wordBook);
     this.leaderboard = new LeaderboardClient(this.profileManager);
     this.effects = new Effects(document.getElementById("app-container"));
     this.effects.setLevel(profile.effects);
@@ -313,6 +315,7 @@ class GameApp {
       if (event.type !== "score") continue;
       const { isNew, firstOfTier } = this.wordBook.record(event.word, event.points);
       event.firstOfTier = firstOfTier;
+      if (isNew) this.targets.onNewWord(event.word, performance.now());
       if (firstOfTier) event.popup.note = `FIRST ${TIER_NAMES[event.tier].toUpperCase()} WORD!`;
       else if (isNew) event.popup.note = "NEW WORD";
     }
@@ -482,6 +485,7 @@ class GameApp {
     this.effects.reset();
     this.submitted = false;
     this.isNewBest = false;
+    this.startTargets();
     if (this.board.mode_config.time_limit_ms !== null) {
       this.board.pause(now);
       this.countdownEnd = now + 3000;
@@ -489,8 +493,22 @@ class GameApp {
       this.ui.showState("countdown");
       this.ui.setCountdown(3);
     } else {
+      this.leaderboard.countPlay(this.selectedMode);
       this.switchState("playing");
     }
+  }
+
+  startTargets() {
+    const { mode, day } = this.board;
+    const { personal_bests, daily } = this.profileManager.profile;
+    // Practice chases today's ranked score; the ranked run only the others
+    const best = mode !== "daily" ? personal_bests[mode] : this.ranked ? 0 : daily?.score;
+    const bestLabel = mode === "daily" ? "your ranked score" : "your best";
+    this.targets.start({ mode, best: best || 0, bestLabel });
+    const { board } = this;
+    this.leaderboard.scoresToBeat(mode, day ?? undefined).then((rows) => {
+      if (this.board === board) this.targets.setRivals(rows);
+    });
   }
 
   pauseGame() {
@@ -632,6 +650,8 @@ class GameApp {
         if (now >= this.countdownEnd) {
           this.board.resume(now);
           if (this.ranked) this.profileManager.startDaily(this.board.day);
+          const practice = this.board.mode === "daily" && !this.ranked;
+          this.leaderboard.countPlay(practice ? "daily_practice" : this.board.mode);
           this.switchState("playing");
         }
       } else if (this.state === "playing") {
@@ -668,6 +688,7 @@ class GameApp {
           input.dragging ? input.getDropTarget() : input.findGridCellAt(input.hoverPos),
           input.dragging
         );
+        this.targets.update(this.board.score, now);
         this.ui.updateHud(this.board, now, dt, this.effects.level !== "off");
         this.ui.setCandidateWord(
           candidate

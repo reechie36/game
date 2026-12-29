@@ -18,7 +18,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 
 async function runTests() {
-  console.log("=== LETTER RISE PARITY TESTS ===");
+  console.log("=== SHUFFALL RULES TESTS ===");
 
   // 1. Load words and reference
   const wordsJson = JSON.parse(

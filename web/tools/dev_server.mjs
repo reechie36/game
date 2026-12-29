@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency local development server for Letter Rise Web.
+ * Zero-dependency local development server for Shuffall Web.
  */
 
 import http from "node:http";
@@ -78,7 +78,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`\n🎮 Letter Rise Web is running locally at:`);
+  console.log(`\n🎮 Shuffall is running locally at:`);
   console.log(`   👉 http://localhost:${PORT}/\n`);
   console.log(`Press Ctrl+C to stop the server.\n`);
 });

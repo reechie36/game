@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export vocabulary data and precompute constants for Letter Rise Web."""
+"""Export vocabulary data and precompute constants for Shuffall Web."""
 
 import gzip
 import json

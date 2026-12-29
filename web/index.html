@@ -13,8 +13,18 @@
   <meta name="apple-mobile-web-app-title" content="Shuffall">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="icon" type="image/x-icon" href="assets/icon.ico">
-  <meta name="description" content="Shuffall is a fast-paced word game where you form words from falling letters. Survive as long as you can in Endless mode or race against the clock in Time Attack mode.">
-  <meta name="keywords" content="Shuffall, word game, letter game, endless mode, time attack, vocabulary, spelling, puzzle game">
+  <meta name="description" content="Catch falling letters, spell words and clear rows before the stack reaches the top. A free word game with a new daily challenge every day.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Shuffall">
+  <meta property="og:title" content="Shuffall: the falling letters word game">
+  <meta property="og:description" content="Catch falling letters, spell words, beat the stack. New daily challenge every day. Free, no download.">
+  <meta property="og:url" content="https://reechie36.github.io/game/">
+  <meta property="og:image" content="https://reechie36.github.io/game/assets/preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Shuffall: letters falling onto a board where words are being spelled">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://reechie36.github.io/game/">
 </head>
 <body>
   <div id="app-container">
@@ -23,6 +33,7 @@
     <div id="danger-line-bg" aria-hidden="true"></div>
     <div id="stack-line-bg" aria-hidden="true"></div>
     <div id="game-wrapper">
+      <p id="target-strip" class="target-strip"></p>
       <div id="hud" class="hud">
         <span id="hud-score" class="hud-score">Score: 0</span>
         <button id="pause-btn-hud" class="pause-btn-hud" type="button">PAUSE<span class="kbd-hint"> (P)</span></button>

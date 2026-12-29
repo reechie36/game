@@ -1,5 +1,5 @@
 /**
- * Game Configuration & Constants for Letter Rise Web
+ * Game Configuration & Constants for Shuffall Web
  */
 
 export const SCREEN_W = 820;

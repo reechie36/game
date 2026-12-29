@@ -1,7 +1,7 @@
 {
-  "name": "letter-rise-web",
+  "name": "shuffall-web",
   "version": "1.0.0",
-  "description": "Letter Rise - Web Edition",
+  "description": "Shuffall - Web Edition",
   "type": "module",
   "scripts": {
     "dev": "node tools/dev_server.mjs",
