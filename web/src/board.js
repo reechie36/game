@@ -123,6 +123,10 @@ export class Board {
     this.rows = [new Row()]; // start with one open row at the bottom
     this.falling = [];
     this.sound_events = [];
+    this.events = []; // cosmetic: consumed by effects.js
+    this.words_made = 0;
+    this.best_word = null; // { word, points }
+    this.longest_word = "";
     this.score = 0;
     this.started_at = now;
     this.ended_at = null;
@@ -329,6 +333,7 @@ export class Board {
       }
       fl.y += speed * dt;
       if (fl.y >= top_y - 4 + FALLING_DIAMETER || fl.y >= SCREEN_H) {
+        this.events.push({ type: "lost", x: fl.x, y: fl.y, letter: fl.letter });
         continue; // Vanished
       }
       still_falling.push(fl);
@@ -441,6 +446,10 @@ export class Board {
       }
 
       const row_index = this.rows.indexOf(row);
+      this.words_made += 1;
+      if (!this.best_word || points > this.best_word.points) this.best_word = { word, points };
+      if (word.length > this.longest_word.length) this.longest_word = word;
+      this.events.push({ type: "score", row_index, start, end, tier, bingo });
       this.score_popups.push(
         new ScorePopup(
           base_points,
@@ -477,6 +486,7 @@ export class Board {
       for (let col = start; col <= end; col++) {
         row.locked_cols.add(col);
       }
+      this.events.push({ type: "invalid", row, start, end });
       this.sound_events.push("error");
     }
   }

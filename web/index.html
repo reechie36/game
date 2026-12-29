@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Shuffall</title>
-  <link rel="stylesheet" href="css/style.css?v=19">
+  <link rel="stylesheet" href="css/style.css?v=20">
   <link rel="icon" type="image/x-icon" href="assets/icon.ico">
   <meta name="description" content="Shuffall is a fast-paced word game where you form words from falling letters. Survive as long as you can in Endless mode or race against the clock in Time Attack mode.">
   <meta name="keywords" content="Shuffall, word game, letter game, endless mode, time attack, vocabulary, spelling, puzzle game">
@@ -17,7 +17,7 @@
     <div id="stack-line-bg" aria-hidden="true"></div>
     <div id="game-wrapper">
       <div id="hud" class="hud">
-        <span id="hud-score" class="hud-score">Score: 0.00</span>
+        <span id="hud-score" class="hud-score">Score: 0</span>
         <button id="pause-btn-hud" class="pause-btn-hud" type="button">PAUSE<span class="kbd-hint"> (P)</span></button>
         <span id="hud-time" class="hud-time">Time: 00:00</span>
       </div>
@@ -73,12 +73,12 @@
         <div class="mode-option">
           <button id="btn-mode-endless" class="menu-btn primary">ENDLESS</button>
           <p>Survive as long as you can while scoring.</p>
-          <span id="mode-endless-best" class="mode-best">BEST: 0.00</span>
+          <span id="mode-endless-best" class="mode-best">BEST: 0</span>
         </div>
         <div class="mode-option">
           <button id="btn-mode-time-attack" class="menu-btn">TIME ATTACK</button>
           <p>Score as much as possible before 2:00 expires.</p>
-          <span id="mode-time-best" class="mode-best">BEST: 0.00</span>
+          <span id="mode-time-best" class="mode-best">BEST: 0</span>
         </div>
         <button id="btn-mode-back" class="menu-btn">BACK</button>
       </div>
@@ -141,6 +141,15 @@
               <option value="gruvbox-light">Gruvbox Light</option>
             </select>
           </label>
+          <label class="setting-row" for="effects-select">
+            <span>EFFECTS</span>
+            <select id="effects-select" class="theme-select">
+              <option value="full">Full</option>
+              <option value="reduced">Reduced</option>
+              <option value="off">Off</option>
+            </select>
+          </label>
+          <button id="btn-settings-vibration" class="menu-btn touch-only">VIBRATION: ON</button>
           <div class="setting-row">
             <div class="volume-container">
               <span id="volume-label" style="font-size: 14px; min-width: 90px;">SOUND: 75%</span>
@@ -205,9 +214,14 @@
     <div id="gameover-overlay" class="overlay hidden">
       <div class="overlay-panel">
         <h2 id="gameover-title" class="title-large" style="color: var(--danger-color);">GAME OVER</h2>
-        <p id="gameover-score" class="subtitle" style="font-size: 24px; margin-bottom: 8px;">Final Score: 0.00</p>
+        <p id="gameover-score" class="subtitle" style="font-size: 24px; margin-bottom: 8px;">Final Score: 0</p>
         <p id="gameover-time" class="subtitle" style="font-size: 16px; color: var(--accent-gold);">Time survived: 00:00</p>
         <p id="gameover-best" class="subtitle" style="font-size: 16px; color: var(--accent-gold); display: none;">NEW PERSONAL BEST!</p>
+        <dl class="results-stats">
+          <div><dt>BEST WORD</dt><dd id="gameover-best-word">-</dd></div>
+          <div><dt>WORDS</dt><dd id="gameover-words">0</dd></div>
+          <div><dt>LONGEST</dt><dd id="gameover-longest">-</dd></div>
+        </dl>
         <p id="gameover-rank" class="hint-text" style="font-size: 16px; color: var(--accent-gold); margin-bottom: 20px;"></p>
         <div class="btn-group">
           <button id="btn-gameover-restart" class="menu-btn primary">PLAY AGAIN<span class="kbd-hint">&nbsp;(R)</span></button>
@@ -220,6 +234,6 @@
   </div>
 
   <script src="env.js"></script>
-  <script type="module" src="src/main.js?v=17"></script>
+  <script type="module" src="src/main.js?v=18"></script>
 </body>
 </html>

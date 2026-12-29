@@ -20,6 +20,7 @@ export class InputHandler {
     this.canvas = canvas;
     this.board = board;
     this.onSound = options.onSound || (() => {});
+    this.onPlace = options.onPlace || (() => {});
     this.isActive = options.isActive || (() => true);
     this.reset();
 
@@ -374,6 +375,7 @@ export class InputHandler {
     this.endDrag();
     if (!target) return; // resumes falling from where it was released
     this.place(entity, target[0], target[1]);
+    this.onPlace(this.board.rows[target[0]], target[1]);
     this.select(target[0], target[1]);
     this.onSound("place");
   }

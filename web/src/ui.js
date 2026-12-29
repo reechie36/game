@@ -2,7 +2,7 @@
  * DOM Overlay and UI Manager for Letter Rise.
  */
 
-import { calculateWordScore, WORD_TIERS } from "./data.js";
+import { calculateWordScore, formatScore, WORD_TIERS } from "./data.js";
 import { BINGO_BONUS_MULTIPLIER, GAME_MODES, ROW_LEN } from "./config.js";
 
 const NAME_RULES = "1–16 characters; public display name";
@@ -22,6 +22,8 @@ export class UIManager {
     this.onNameSubmit = options.onNameSubmit || (() => {});
     this.onNameCancel = options.onNameCancel || (() => {});
     this.onPublicToggle = options.onPublicToggle || (() => {});
+    this.onEffectsChange = options.onEffectsChange || (() => {});
+    this.onVibrationToggle = options.onVibrationToggle || (() => {});
     this.onThemeChange = options.onThemeChange || (() => {});
     this.onVolumeChange = options.onVolumeChange || (() => {});
     this.onMusicVolumeChange = options.onMusicVolumeChange || (() => {});
@@ -75,6 +77,11 @@ export class UIManager {
     this.settingsNameDisplay = document.getElementById("settings-name-display");
     this.btnSettingsEditName = document.getElementById("btn-settings-edit-name");
     this.btnSettingsPublic = document.getElementById("btn-settings-public");
+    this.effectsSelect = document.getElementById("effects-select");
+    this.btnSettingsVibration = document.getElementById("btn-settings-vibration");
+    this.gameoverBestWord = document.getElementById("gameover-best-word");
+    this.gameoverWords = document.getElementById("gameover-words");
+    this.gameoverLongest = document.getElementById("gameover-longest");
     this.themeSelect = document.getElementById("theme-select");
     this.volumeSlider = document.getElementById("volume-slider");
     this.volumeLabel = document.getElementById("volume-label");
@@ -143,6 +150,8 @@ export class UIManager {
     this.btnHowtoOk.addEventListener("click", () => this.onHowtoDone());
     this.btnConfirm.addEventListener("click", () => this.onConfirm());
     this.btnSettingsPublic.addEventListener("click", () => this.onPublicToggle());
+    this.effectsSelect.addEventListener("change", (e) => this.onEffectsChange(e.target.value));
+    this.btnSettingsVibration.addEventListener("click", () => this.onVibrationToggle());
     this.themeSelect.addEventListener("change", (e) => this.onThemeChange(e.target.value));
     this.volumeSlider.addEventListener("input", (e) => {
       this.onVolumeChange(parseFloat(e.target.value));
@@ -175,7 +184,7 @@ export class UIManager {
     // mirror the canvas, so they are only shown while the board is on screen.
     this.appContainer?.classList.toggle(
       "board-visible",
-      state === "playing" || state === "paused" || state === "game_over"
+      state === "playing" || state === "paused" || state === "ending" || state === "game_over"
     );
     const overlays = [
       this.menuOverlay,
@@ -248,10 +257,26 @@ export class UIManager {
   }
 
   /** Called every frame; only touches the DOM when the text changes. */
-  updateHud(board, now) {
+  updateHud(board, now, dt, animate) {
     const timed = board.mode === "time_attack";
     const seconds = timed ? board.time_remaining_seconds(now) : board.elapsed_seconds(now);
-    setText(this.hudScore, `Score: ${board.score.toFixed(2)}`);
+    if (board !== this.hudBoard) {
+      this.hudBoard = board;
+      this.hudTarget = this.hudShown = board.score;
+    }
+    if (board.score !== this.hudTarget) {
+      this.hudTarget = board.score;
+      if (animate) {
+        this.hudScore.classList.remove("bump");
+        void this.hudScore.offsetWidth; // restart the animation
+        this.hudScore.classList.add("bump");
+      }
+    }
+    // Count up in whole numbers, then settle on the exact score
+    const gap = this.hudTarget - this.hudShown;
+    this.hudShown = !animate || gap < 1 ? this.hudTarget : this.hudShown + gap * Math.min(1, dt * 9);
+    const settled = this.hudShown === this.hudTarget;
+    setText(this.hudScore, `Score: ${settled ? formatScore(board.score) : Math.floor(this.hudShown)}`);
     setText(this.hudTime, `${timed ? "Left" : "Time"}: ${formatDuration(seconds)}`);
     this.hudTime.classList.toggle("urgent", timed && seconds <= 10 && !board.game_over);
   }
@@ -268,6 +293,10 @@ export class UIManager {
       ? "MUSIC: MUTED"
       : `MUSIC: ${Math.round(profile.music_volume * 100)}%`;
     this.btnSettingsMute.textContent = profile.sound_muted ? "UNMUTE SOUND" : "MUTE SOUND";
+    this.effectsSelect.value = profile.effects;
+    this.btnSettingsVibration.textContent = `VIBRATION: ${profile.vibration ? "ON" : "OFF"}`;
+    // Not supported on iPhone
+    this.btnSettingsVibration.hidden = !navigator.vibrate;
     this.themeSelect.value = profile.theme;
   }
 
@@ -280,8 +309,8 @@ export class UIManager {
 
   updateModePickerUI(profile) {
     const personalBests = profile.personal_bests || {};
-    this.modeEndlessBest.textContent = `BEST: ${(personalBests.endless ?? profile.personal_best ?? 0).toFixed(2)}`;
-    this.modeTimeBest.textContent = `BEST: ${(personalBests.time_attack ?? 0).toFixed(2)}`;
+    this.modeEndlessBest.textContent = `BEST: ${formatScore(personalBests.endless ?? profile.personal_best ?? 0)}`;
+    this.modeTimeBest.textContent = `BEST: ${formatScore(personalBests.time_attack ?? 0)}`;
   }
 
   /** Show the word Space / Confirm would act on ("" when there is none). */
@@ -297,24 +326,46 @@ export class UIManager {
     this.startCountdown.textContent = seconds > 0 ? String(seconds) : "GO";
   }
 
-  showGameOver(score, isNewBest, rank, error, mode = "endless", endReason = "top_out", timeSurvived = 0) {
-    const isTimeUp = mode === "time_attack" && endReason === "time_up";
+  showGameOver(board, { isNewBest, rank, message, seconds, animate }) {
+    const isTimeUp = board.mode === "time_attack" && board.end_reason === "time_up";
     this.gameoverTitle.textContent = isTimeUp ? "TIME'S UP" : "GAME OVER";
-    this.gameoverScore.textContent = `Final Score: ${score.toFixed(2)}`;
-    this.gameoverTime.textContent = `Time survived: ${formatDuration(timeSurvived)}`;
-    this.gameoverTime.style.display = mode === "endless" ? "block" : "none";
+    this.gameoverTime.textContent = `Time survived: ${formatDuration(seconds)}`;
+    this.gameoverTime.style.display = board.mode === "endless" ? "block" : "none";
     this.gameoverBest.style.display = isNewBest ? "block" : "none";
+    const best = board.best_word;
+    this.gameoverBestWord.textContent = best
+      ? `${best.word.toUpperCase()} +${formatScore(best.points)}`
+      : "-";
+    this.gameoverWords.textContent = String(board.words_made);
+    this.gameoverLongest.textContent = board.longest_word.toUpperCase() || "-";
+    // Called again when the leaderboard answers; count up only once
+    if (this.countedBoard !== board) {
+      this.countedBoard = board;
+      this.countUpFinalScore(board, animate ? 700 : 0);
+    }
 
     if (rank !== null && rank !== undefined) {
       this.gameoverRank.textContent = `Global Rank: #${rank}`;
       this.gameoverRank.className = "hint-text";
-    } else if (error) {
-      this.gameoverRank.textContent = error;
+    } else if (message) {
+      this.gameoverRank.textContent = message;
       this.gameoverRank.className = "hint-text warning";
     } else {
       this.gameoverRank.textContent = "";
     }
     this.showState("game_over");
+  }
+
+  countUpFinalScore(board, duration) {
+    const start = performance.now();
+    const step = () => {
+      if (this.countedBoard !== board) return;
+      const t = duration ? Math.min(1, (performance.now() - start) / duration) : 1;
+      const shown = t < 1 ? Math.floor(board.score * (1 - (1 - t) ** 3)) : formatScore(board.score);
+      this.gameoverScore.textContent = `Final Score: ${shown}`;
+      if (t < 1) requestAnimationFrame(step);
+    };
+    step();
   }
 
   renderLeaderboard(rows, rank, loading, error, clientId) {
@@ -357,7 +408,7 @@ export class UIManager {
 
       const rankVal = r.rank || idx + 1;
       const playerName = String(r.player_name || "Unknown").slice(0, 16);
-      const score = parseFloat(r.score || 0).toFixed(2);
+      const score = formatScore(parseFloat(r.score || 0));
       const word = String(r.rarest_word_found || "-").slice(0, 10);
 
       let wordPoints = 0;
@@ -373,7 +424,7 @@ export class UIManager {
         <td>${escapeHtml(playerName)}</td>
         <td>${score}</td>
         <td>${escapeHtml(word)}</td>
-        <td>${wordPoints > 0 ? wordPoints.toFixed(2) : "-"}</td>
+        <td>${wordPoints > 0 ? formatScore(wordPoints) : "-"}</td>
       `;
       this.leaderboardBody.appendChild(tr);
     });

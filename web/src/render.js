@@ -14,15 +14,20 @@ import {
   LAYOUTS,
   MULTIPLIER_COLOR,
   MULTIPLIER_GLOW_COLOR,
+  ROW_FLICKER_MS,
+  ROW_HOLD_MS,
   ROW_LEN,
   SCORE_POPUP_INTRO_MS,
   SCORE_POPUP_MS,
 } from "./config.js";
-import { letterColor, tierColor, tierName } from "./data.js";
+import { formatScore, letterColor, tierColor, tierName } from "./data.js";
+import { easeOutBack } from "./effects.js";
 
 function rgbStr([r, g, b]) {
   return `rgb(${r}, ${g}, ${b})`;
 }
+
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 
 function rgbaStr([r, g, b], a) {
   return `rgba(${r}, ${g}, ${b}, ${a})`;
@@ -100,7 +105,14 @@ const DELETION_ZONE_STOPS = [
   [0.75, 0.026],
   [1.0, 0.0],
 ];
-const LOCKED_LETTER_RGB = [255, 225, 225];
+const LOCKED_RGB = [104, 34, 40];
+const LOCKED_LETTER_RGB = [240, 175, 175];
+const INK_RGB = [30, 30, 30];
+const WHITE = [255, 255, 255];
+const BLACK = [0, 0, 0];
+const SPRITE_PAD = 24; // room for shadows around cached letters
+const RESTING = { glow: 0, lift: 0, scale: 1 };
+
 const DANGER_TINT_STRENGTH = 16; // max alpha = 16 / 255 at danger level 1
 const GRACE_TINT_BASE = 18;
 const GRACE_TINT_PEAK = 55;
@@ -121,7 +133,9 @@ const BACKDROP_VARS = [
 ];
 
 export class Renderer {
-  constructor(canvas) {
+  constructor(canvas, effects) {
+    this.fx = effects;
+    this.sprites = new Map();
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.fontFamily = "'Fira Mono', monospace";
@@ -138,6 +152,7 @@ export class Renderer {
     this.canvas.width = Math.round(layout.width * this.scale);
     this.canvas.height = Math.round(layout.height * this.scale);
     this._layout = null;
+    this.sprites.clear();
   }
 
   clear() {
@@ -175,12 +190,8 @@ export class Renderer {
 
     return {
       ...COLORS,
-      CELL_UNLOCKED_FILLED: color("--cell-filled", COLORS.CELL_UNLOCKED_FILLED),
       CELL_HOLE: color("--cell-hole", COLORS.CELL_HOLE),
-      ROW_INVALID_COLOR: color("--cell-invalid", COLORS.ROW_INVALID_COLOR),
       SCORE_POPUP_COLOR: color("--score-popup", COLORS.SCORE_POPUP_COLOR),
-      // Letter colours are tuned for dark tiles; light themes darken them.
-      INK: parseFloat(styles.getPropertyValue("--ink-brightness")) || 1,
       BG: color("--bg-color", COLORS.BG),
       GRID_LINE: color("--grid-line", COLORS.GRID_LINE),
       CELL_EMPTY: color("--cell-empty", COLORS.CELL_EMPTY),
@@ -193,15 +204,14 @@ export class Renderer {
   }
 
   /**
-   * Heartbeat alpha (0..1) for the grace-period pulse at time `now`.
+   * Heartbeat alpha (0..1) for the grace-period pulse.
    */
-  gracePulseAlpha(now) {
-    const beatPeriodMs = 60000 / 80; // 750ms
-    const beatPhase = (now % beatPeriodMs) / beatPeriodMs;
+  gracePulseAlpha() {
+    const beat = this.fx.heartPhase;
     const pulse = Math.min(
       1.0,
-      Math.exp(-Math.pow((beatPhase - 0.12) / 0.055, 2)) +
-        0.55 * Math.exp(-Math.pow((beatPhase - 0.27) / 0.08, 2))
+      Math.exp(-Math.pow((beat - 0.12) / 0.055, 2)) +
+        0.55 * Math.exp(-Math.pow((beat - 0.27) / 0.08, 2))
     );
     return (GRACE_TINT_BASE + pulse * GRACE_TINT_PEAK) / 255;
   }
@@ -295,29 +305,176 @@ export class Renderer {
     ctx.roundRect(x, y, w, h, radius);
   }
 
+  // -- sprites --------------------------------------------------------
+
   /**
-   * Main gameplay rendering sequence.
-   * Exact order:
-   * 1. Clear / Background & Danger overlay
-   * 2. Masking background under gradient
-   * 3. Danger / Buffer boundary line
-   * 4. Falling letters (un-dragged)
-   * 5. Deletion zone background & Masking gradient
-   * 6. Stack disappearance line
-   * 7. Grid cells (locked, flicker, hole, filled, empty, hover, letters)
-   * 8. Dragged letter (on top of grid)
-   * 9. Grace period heartbeat pulse overlay
-   * 10. Score popups, tier & bingo text
+   * Shaded letters are drawn once and reused; gradients and shadows are too
+   * slow to repeat for every tile on every frame.
+   */
+  sprite(key, size, paint) {
+    let sprite = this.sprites.get(key);
+    if (!sprite) {
+      const span = size + SPRITE_PAD * 2;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = Math.ceil(span * this.scale);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(this.scale, this.scale);
+      ctx.translate(span / 2, span / 2);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      paint(ctx);
+      sprite = { canvas, span: canvas.width / this.scale };
+      this.sprites.set(key, sprite);
+    }
+    return sprite;
+  }
+
+  drawSprite(sprite, x, y, scale = 1, rot = 0) {
+    const ctx = this.ctx;
+    const { canvas, span } = sprite;
+    if (scale === 1 && rot === 0) {
+      ctx.drawImage(canvas, x - span / 2, y - span / 2, span, span);
+      return;
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.scale(scale, scale);
+    ctx.drawImage(canvas, -span / 2, -span / 2, span, span);
+    ctx.restore();
+  }
+
+  discSprite(letter, dragging) {
+    return this.sprite(`disc${letter}${dragging}`, FALLING_RADIUS * 2, (ctx) => {
+      const R = FALLING_RADIUS;
+      const color = letterColor(letter, dragging);
+      ctx.save();
+      this.castShadow(ctx, dragging);
+      const body = ctx.createRadialGradient(-R * 0.35, -R * 0.45, R * 0.1, 0, 0, R);
+      body.addColorStop(0, rgbStr(mix(color, WHITE, 0.4)));
+      body.addColorStop(0.55, rgbStr(color));
+      body.addColorStop(1, rgbStr(mix(color, BLACK, 0.25)));
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.arc(0, 0, R, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(0, -R * 0.58, R * 0.6, R * 0.25, 0, 0, Math.PI * 2);
+      ctx.fill();
+      this.paintGlyph(ctx, letter.toUpperCase(), 30, INK_RGB);
+    });
+  }
+
+  tileSprite(letter, locked) {
+    return this.sprite(`tile${letter}${locked}`, CELL, (ctx) => {
+      const color = locked ? LOCKED_RGB : letterColor(letter);
+      this.paintTileBody(ctx, color, 9);
+      if (locked) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(-CELL / 2 + 1, -CELL / 2 + 1, CELL - 2, CELL - 2, 9);
+        ctx.clip();
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.28)";
+        ctx.lineWidth = 6;
+        for (let x = -CELL * 1.5; x < CELL; x += 16) {
+          ctx.beginPath();
+          ctx.moveTo(x, CELL / 2);
+          ctx.lineTo(x + CELL, -CELL / 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      this.paintGlyph(ctx, letter.toUpperCase(), 32, locked ? LOCKED_LETTER_RGB : INK_RGB);
+    });
+  }
+
+  paintTileBody(ctx, color, radius) {
+    const h = CELL / 2 - 1;
+    // Dark lip underneath gives the tile some thickness
+    ctx.fillStyle = rgbStr(mix(color, BLACK, 0.42));
+    ctx.beginPath();
+    ctx.roundRect(-h, -h, h * 2, h * 2, radius);
+    ctx.fill();
+    const face = ctx.createLinearGradient(0, -h, 0, h);
+    face.addColorStop(0, rgbStr(mix(color, WHITE, 0.24)));
+    face.addColorStop(0.5, rgbStr(color));
+    face.addColorStop(1, rgbStr(mix(color, BLACK, 0.12)));
+    ctx.fillStyle = face;
+    ctx.beginPath();
+    ctx.roundRect(-h, -h, h * 2, h * 2 - 5, radius);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.beginPath();
+    ctx.roundRect(-h + 4, -h + 3, h * 2 - 8, 13, radius - 3);
+    ctx.fill();
+  }
+
+  paintGlyph(ctx, text, size, color) {
+    ctx.fillStyle = rgbStr(color);
+    ctx.font = `bold ${size}px ${this.fontFamily}`;
+    ctx.fillText(text, 0, 0);
+  }
+
+  castShadow(ctx, lifted) {
+    // Shadow sizes are in device pixels, unlike everything else
+    ctx.shadowColor = `rgba(0, 0, 0, ${lifted ? 0.5 : 0.35})`;
+    ctx.shadowBlur = (lifted ? 12 : 5) * this.scale;
+    ctx.shadowOffsetY = (lifted ? 9 : 3) * this.scale;
+  }
+
+  multiplierSprite(value, dragging) {
+    return this.sprite(`mult${value}${dragging}`, FALLING_RADIUS * 2, (ctx) => {
+      const R = FALLING_RADIUS;
+      const diamond = () => {
+        ctx.beginPath();
+        ctx.moveTo(0, -R);
+        ctx.lineTo(R, 0);
+        ctx.lineTo(0, R);
+        ctx.lineTo(-R, 0);
+        ctx.closePath();
+      };
+      ctx.save();
+      this.castShadow(ctx, dragging);
+      const body = ctx.createLinearGradient(0, -R, 0, R);
+      body.addColorStop(0, rgbStr(mix(MULTIPLIER_GLOW_COLOR, WHITE, 0.5)));
+      body.addColorStop(1, rgbStr(MULTIPLIER_COLOR));
+      ctx.fillStyle = body;
+      diamond();
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = rgbStr(mix(MULTIPLIER_COLOR, BLACK, 0.2));
+      ctx.lineWidth = 3;
+      diamond();
+      ctx.stroke();
+      this.paintGlyph(ctx, `${value}x`, 22, INK_RGB);
+    });
+  }
+
+  entitySprite(entity, dragging = false) {
+    return entity.value
+      ? this.multiplierSprite(entity.value, dragging)
+      : this.discSprite(entity.letter, dragging);
+  }
+
+  // -- frame ----------------------------------------------------------
+
+  /**
+   * Draw one frame, back to front: background, danger countdown, danger line,
+   * falling letters, deletion zone (hides letters that sank into it), grid,
+   * particles, dragged letter, grace pulse, score popups.
    * The score/time HUD is DOM (see ui.js), so it can sit outside the board.
    */
-  renderGame(board, now, hoverCandidate = null, hoveredCell = null, draggedLetter = null) {
+  renderGame(board, now, candidate = null, hoveredCell = null, dragged = null) {
     this.beginFrame();
     const ctx = this.ctx;
+    const fx = this.fx;
     const colors = this.getThemeColors();
     const { width, height } = this.layout;
-    const ink = (rgb) => rgb.map((v) => Math.round(v * colors.INK));
+    const over = fx.debris !== null; // the tiles have left the board
 
-    // 1. Base background
     ctx.fillStyle = rgbStr(colors.BG);
     ctx.fillRect(0, 0, width, height);
 
@@ -329,228 +486,274 @@ export class Renderer {
       ctx.fillRect(0, 0, width, height);
     }
 
-    const disappearY = board.stack_top_y() - 4;
-    const graceAlpha =
-      board.grace_active && !board.game_over ? this.gracePulseAlpha(now) : 0;
-
+    const inGrace = board.grace_active && !board.game_over;
+    const disappearY = (fx.topY ?? board.stack_top_y()) - 4;
+    const graceAlpha = inGrace ? this.gracePulseAlpha() : 0;
     this.updateViewportEffects({ disappearY, dangerAlpha, graceAlpha, colors });
 
-    // 2. Cover area below the gradient
     const underGradientY = disappearY + DELETION_ZONE_HEIGHT;
     if (underGradientY < height) {
       ctx.fillStyle = rgbStr(colors.BG);
       ctx.fillRect(0, underGradientY, width, height - underGradientY);
     }
 
-    // 3. Danger / buffer line
-    ctx.strokeStyle = rgbStr(colors.DANGER_LINE_COLOR);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, BUFFER_LINE_Y);
-    ctx.lineTo(width, BUFFER_LINE_Y);
-    ctx.stroke();
+    this.strokeLine(BUFFER_LINE_Y, rgbStr(colors.DANGER_LINE_COLOR));
 
-    // 4. Draw ungrabbed falling letters
-    ctx.textAlign = "center";
-    ctx.font = `bold 30px ${this.fontFamily}`;
-    for (const fl of board.falling) {
-      if (fl.dragging) continue;
-      if (fl.value) {
-        this.drawMultiplierToken(fl.x, fl.y, fl.value);
-      } else {
-        const col = letterColor(fl.letter, false);
-        ctx.fillStyle = rgbStr(col);
-        ctx.beginPath();
-        ctx.arc(fl.x, fl.y, FALLING_RADIUS, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "rgb(30, 30, 30)";
-        ctx.fillText(fl.letter.toUpperCase(), fl.x, fl.y + 1);
+    if (!over) {
+      for (const fl of board.falling) {
+        if (!fl.dragging) this.drawSprite(this.entitySprite(fl), fl.x, fl.y, fx.letterScale(fl));
       }
     }
 
-    // 5. Deletion zone background & Masking gradient
+    // Deletion zone (mirrored by the CSS backdrop layer)
     ctx.fillStyle = rgbStr(colors.BG);
     ctx.fillRect(0, disappearY, width, DELETION_ZONE_HEIGHT);
-
-    // Gradient with quadratic falloff (mirrored by the CSS backdrop layer)
-    const grad = ctx.createLinearGradient(0, disappearY, 0, disappearY + DELETION_ZONE_HEIGHT);
+    const grad = ctx.createLinearGradient(0, disappearY, 0, underGradientY);
     for (const [pos, alpha] of DELETION_ZONE_STOPS) {
       grad.addColorStop(pos, rgbaStr(DELETION_ZONE_RGB, alpha));
     }
-
     ctx.fillStyle = grad;
     ctx.fillRect(0, disappearY, width, DELETION_ZONE_HEIGHT);
+    this.strokeLine(disappearY, rgbaStr(STACK_LINE_RGB, STACK_LINE_ALPHA));
 
-    // 6. Stack disappearance line
-    ctx.strokeStyle = rgbaStr(STACK_LINE_RGB, STACK_LINE_ALPHA);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, disappearY);
-    ctx.lineTo(width, disappearY);
-    ctx.stroke();
+    if (over) this.drawDebris(colors);
+    else this.drawGrid(board, now, candidate, hoveredCell, colors);
 
-    // 7. Draw grid cells
-    for (let rIdx = 0; rIdx < board.rows.length; rIdx++) {
-      const row = board.rows[rIdx];
-      const topY = board.row_top_y(rIdx);
-      if (topY < -CELL) continue;
+    if (inGrace) this.drawCountdown(board.grace_remaining_ms(now), colors);
+    this.drawParticles();
 
-      for (let c = 0; c < ROW_LEN; c++) {
-        if (row.scored_cols.has(c)) continue; // Scored cells are cleared
-        const rect = board.cell_rect(rIdx, c);
-
-        // Determine cell background color
-        let cellCol;
-        if (row.isLocked(c)) {
-          cellCol = colors.ROW_INVALID_COLOR;
-        } else if (
-          row.resolution_phase === "flicker" &&
-          row.resolution_range !== null &&
-          c >= row.resolution_range[0] &&
-          c <= row.resolution_range[1] &&
-          Math.floor(now / 50) % 2 === 0
-        ) {
-          cellCol = colors.ROW_FLICKER_COLOR;
-        } else if (row.hole_cols.has(c)) {
-          cellCol = colors.CELL_HOLE;
-        } else if (row.cells[c] !== null) {
-          cellCol = colors.CELL_UNLOCKED_FILLED;
-        } else {
-          cellCol = colors.CELL_EMPTY;
-        }
-
-        this.drawRoundRect(rect.x, rect.y, rect.width, rect.height, 6);
-        ctx.fillStyle = rgbStr(cellCol);
-        ctx.fill();
-
-        ctx.strokeStyle = rgbStr(colors.GRID_LINE);
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        // Highlight hover candidate segment
-        if (hoverCandidate !== null && hoverCandidate[0] === rIdx) {
-          const [, start, end] = hoverCandidate;
-          if (c >= start && c <= end) {
-            this.drawRoundRect(rect.x, rect.y, rect.width, rect.height, 6);
-            ctx.strokeStyle = rgbStr(colors.ROW_FLICKER_COLOR);
-            ctx.lineWidth = 3;
-            ctx.stroke();
-          }
-        }
-
-        // Highlight directly hovered cell
-        if (hoveredCell !== null && hoveredCell[0] === rIdx && hoveredCell[1] === c) {
-          this.drawRoundRect(rect.x, rect.y, rect.width, rect.height, 6);
-          ctx.strokeStyle = rgbStr(colors.TEXT_COLOR);
-          ctx.lineWidth = 3;
-          ctx.stroke();
-        }
-
-        // Draw letter in cell
-        if (row.cells[c] !== null) {
-          const lColor = row.isLocked(c) ? LOCKED_LETTER_RGB : ink(letterColor(row.cells[c]));
-          ctx.fillStyle = rgbStr(lColor);
-          ctx.font = `bold 30px ${this.fontFamily}`;
-          ctx.textAlign = "center";
-          ctx.fillText(row.cells[c].toUpperCase(), rect.x + rect.width / 2, rect.y + rect.height / 2 + 1);
-        }
-        if (row.multiplier_cols.has(c)) {
-          ctx.strokeStyle = rgbStr(MULTIPLIER_COLOR);
-          ctx.lineWidth = 3;
-          this.drawRoundRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4, 5);
-          ctx.stroke();
-          ctx.fillStyle = rgbStr(ink(MULTIPLIER_GLOW_COLOR));
-          ctx.font = `bold 14px ${this.fontFamily}`;
-          ctx.textAlign = "right";
-          ctx.fillText(`${row.multiplier_cols.get(c)}x`, rect.x + rect.width - 5, rect.y + 10);
-          ctx.textAlign = "center";
-        }
-      }
+    if (dragged !== null) {
+      this.drawSprite(this.entitySprite(dragged, true), dragged.x, dragged.y, 1.12, fx.tilt);
     }
 
-    // 8. Draw letter currently being dragged (above all grid elements)
-    if (draggedLetter !== null) {
-      if (draggedLetter.value) {
-        this.drawMultiplierToken(draggedLetter.x, draggedLetter.y, draggedLetter.value);
-      } else {
-        const col = letterColor(draggedLetter.letter, true);
-        ctx.fillStyle = rgbStr(col);
-        ctx.beginPath();
-        ctx.arc(draggedLetter.x, draggedLetter.y, FALLING_RADIUS, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "rgb(30, 30, 30)";
-        ctx.font = `bold 30px ${this.fontFamily}`;
-        ctx.textAlign = "center";
-        ctx.fillText(draggedLetter.letter.toUpperCase(), draggedLetter.x, draggedLetter.y + 1);
-      }
-    }
-
-    // 9. Grace period overlay heartbeat pulse
     if (graceAlpha > 0) {
       ctx.fillStyle = rgbaStr(GRACE_TINT_RGB, graceAlpha);
       ctx.fillRect(0, 0, width, height);
     }
 
-    // 10. Completed word score popups & tier announcements
-    // Under the grid where there is room, otherwise just below the danger line
-    const tierY = height > BOARD_BOTTOM_Y + 125 ? BOARD_BOTTOM_Y + 75 : BUFFER_LINE_Y + 50;
-    for (const popup of board.score_popups) {
-      const age = now - popup.created_at;
-      const progress = age / SCORE_POPUP_MS;
-      const popupY = popup.y - 42 * progress;
-      let popupAlpha = 1.0;
-      let popupText = "";
+    this.drawPopups(board, now, colors);
+  }
 
-      if (age < SCORE_POPUP_INTRO_MS) {
-        popupAlpha = 1.0;
-        popupText = `${popup.base_points} x ${popup.multiplier}`;
-        for (const value of popup.multiplier_values) popupText += ` x${value}`;
-        if (popup.bingo) {
-          popupText += ` x${BINGO_BONUS_MULTIPLIER}`;
+  strokeLine(y, style) {
+    const ctx = this.ctx;
+    ctx.strokeStyle = style;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(this.layout.width, y);
+    ctx.stroke();
+  }
+
+  drawGrid(board, now, candidate, hoveredCell, colors) {
+    const ctx = this.ctx;
+    board.rows.forEach((row, rIdx) => {
+      const offset = this.fx.rowOffset(row);
+      if (board.row_top_y(rIdx) + offset < -CELL) return;
+
+      for (let c = 0; c < ROW_LEN; c++) {
+        if (row.scored_cols.has(c)) continue; // Scored cells are cleared
+        const rect = board.cell_rect(rIdx, c);
+        const x = rect.x;
+        const y = rect.y + offset;
+        const letter = row.cells[c];
+
+        this.drawRoundRect(x, y, CELL, CELL, 9);
+        ctx.fillStyle = rgbStr(row.hole_cols.has(c) ? colors.CELL_HOLE : colors.CELL_EMPTY);
+        ctx.fill();
+        ctx.strokeStyle = rgbStr(colors.GRID_LINE);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        if (letter !== null) this.drawTile(row, c, x, y, now);
+        if (row.multiplier_cols.has(c)) this.drawMultiplierBadge(x, y, row.multiplier_cols.get(c));
+
+        if (candidate && candidate[0] === rIdx && c >= candidate[1] && c <= candidate[2]) {
+          this.outlineCell(x, y, colors.TEXT_COLOR, 3);
         }
-      } else {
-        popupAlpha = Math.max(0, 1.0 - progress);
-        popupText = `+ ${popup.points}!`;
+        if (hoveredCell && hoveredCell[0] === rIdx && hoveredCell[1] === c) {
+          this.outlineCell(x, y, colors.FALLING_COLOR, 4);
+        }
       }
+    });
+  }
 
+  drawTile(row, col, x, y, now) {
+    const ctx = this.ctx;
+    const letter = row.cells[col];
+    const locked = row.isLocked(col);
+    const { pop, dx } = this.fx.tileMotion(row, col);
+    const cx = x + CELL / 2 + dx;
+    const cy = y + CELL / 2;
+
+    if (pop < 0.35) {
+      // Landing: the disc squashes out before snapping into a tile
+      this.drawSprite(this.discSprite(letter, false), cx, cy, 1.12 + pop * 0.3);
+      return;
+    }
+    const { glow, lift, scale } = this.checkMotion(row, col, now);
+    const settle = pop < 1 ? 0.8 + 0.2 * easeOutBack((pop - 0.35) / 0.65) : 1;
+    this.drawSprite(this.tileSprite(letter, locked), cx, cy - lift, settle * scale);
+    if (glow > 0) {
+      const half = (CELL / 2 - 1) * scale;
+      this.drawRoundRect(cx - half, cy - lift - half, half * 2, half * 2, 9);
+      ctx.fillStyle = `rgba(255, 250, 225, ${glow})`;
+      ctx.fill();
+    }
+  }
+
+  /** Letters light up one after another while a word is being checked. */
+  checkMotion(row, col, now) {
+    const range = row.resolution_range;
+    if (!range || col < range[0] || col > range[1]) return RESTING;
+    if (row.resolution_phase === "flicker") {
+      const t = Math.max(0, Math.min(1, 1 - (row.resolution_until - now) / ROW_FLICKER_MS));
+      return { glow: 0.35 + 0.5 * t, lift: 5, scale: 1 + 0.1 * t };
+    }
+    const count = range[1] - range[0] + 1;
+    const t = 1 - (row.resolution_until - now) / ROW_HOLD_MS;
+    const mine = Math.max(0, Math.min(1, t * count - (col - range[0])));
+    return { glow: 0.35 * mine, lift: 5 * mine, scale: 1 };
+  }
+
+  outlineCell(x, y, color, lineWidth) {
+    this.drawRoundRect(x, y, CELL, CELL, 9);
+    this.ctx.strokeStyle = rgbStr(color);
+    this.ctx.lineWidth = lineWidth;
+    this.ctx.stroke();
+  }
+
+  drawMultiplierBadge(x, y, value) {
+    const ctx = this.ctx;
+    this.outlineCell(x, y, MULTIPLIER_COLOR, 4);
+    this.drawRoundRect(x + CELL - 25, y - 6, 31, 21, 7);
+    ctx.fillStyle = rgbStr(MULTIPLIER_COLOR);
+    ctx.fill();
+    ctx.strokeStyle = rgbStr(INK_RGB);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = rgbStr(INK_RGB);
+    ctx.font = `bold 15px ${this.fontFamily}`;
+    ctx.textAlign = "center";
+    ctx.fillText(`${value}x`, x + CELL - 9.5, y + 5);
+  }
+
+  /** Seconds left before the stack tops out, large but see-through. */
+  drawCountdown(remainingMs, colors) {
+    const ctx = this.ctx;
+    const seconds = Math.ceil(remainingMs / 1000);
+    const tick = 1 - ((remainingMs / 1000) % 1); // 0..1 within this second
+    const scale = this.fx.level === "off" ? 1 : 1.25 - 0.25 * easeOutBack(tick * 4);
+    ctx.save();
+    ctx.translate(this.layout.width / 2, (BUFFER_LINE_Y + BOARD_BOTTOM_Y) / 2);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = seconds <= 3 ? 0.34 : 0.18;
+    ctx.textAlign = "center";
+    ctx.font = `bold 330px ${this.fontFamily}`;
+    ctx.fillStyle = rgbStr(colors.TEXT_COLOR);
+    ctx.fillText(String(seconds), 0, 0);
+    ctx.restore();
+  }
+
+  drawDebris(colors) {
+    for (const d of this.fx.debris) {
+      // Fade out before the canvas edge would cut the tile off
+      this.ctx.globalAlpha = Math.max(0, Math.min(1, (this.layout.height - CELL / 2 - d.y) / 70));
+      if (d.value) this.drawSprite(this.multiplierSprite(d.value, false), d.x, d.y, 1, d.rot);
+      else if (!d.tile) this.drawSprite(this.discSprite(d.letter, false), d.x, d.y, 1, d.rot);
+      else if (d.letter) this.drawSprite(this.tileSprite(d.letter, d.locked), d.x, d.y, 1, d.rot);
+      else {
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.translate(d.x, d.y);
+        ctx.rotate(d.rot);
+        this.drawRoundRect(-CELL / 2, -CELL / 2, CELL, CELL, 9);
+        ctx.fillStyle = rgbStr(colors.CELL_EMPTY);
+        ctx.fill();
+        ctx.strokeStyle = rgbStr(colors.GRID_LINE);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    this.ctx.globalAlpha = 1;
+  }
+
+  drawParticles() {
+    const ctx = this.ctx;
+    for (const p of this.fx.particles) {
+      const t = p.age / p.life;
       ctx.save();
-      ctx.textAlign = "center";
-      ctx.fillStyle = rgbaStr(colors.SCORE_POPUP_COLOR, popupAlpha);
-      ctx.font = `bold 30px ${this.fontFamily}`;
-      const halfText = ctx.measureText(popupText).width / 2 + 8;
-      const popupX = Math.max(halfText, Math.min(width - halfText, popup.x));
-      ctx.fillText(popupText, Math.round(popupX), Math.round(popupY));
-
-      const tColor = ink(tierColor(popup.tier));
-      ctx.fillStyle = rgbaStr(tColor, popupAlpha);
-      ctx.font = `bold 30px ${this.fontFamily}`;
-      ctx.fillText(tierName(popup.tier), width / 2, tierY);
-
-      if (popup.bingo) {
-        ctx.fillStyle = rgbaStr(colors.SCORE_POPUP_COLOR, popupAlpha);
-        ctx.font = `bold 46px ${this.fontFamily}`;
-        ctx.fillText("BINGO!", width / 2, tierY + 50);
+      ctx.translate(p.x, p.y);
+      if (p.kind === "ring") {
+        ctx.globalAlpha = 1 - t;
+        ctx.strokeStyle = rgbStr(p.color);
+        ctx.lineWidth = 7 * (1 - t) + 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size * (0.25 + 0.75 * (1 - (1 - t) ** 3)), 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.rotate(p.rot);
+        ctx.fillStyle = rgbStr(p.color);
+        ctx.globalAlpha = Math.min(1, (1 - t) * 2);
+        const size = p.kind === "confetti" ? p.size : p.size * (1 - t * 0.6);
+        const h = p.kind === "confetti" ? size * 0.5 * Math.abs(Math.cos(p.rot * 1.7)) + 1 : size;
+        ctx.fillRect(-size / 2, -h / 2, size, h);
       }
       ctx.restore();
     }
   }
 
-  drawMultiplierToken(x, y, value) {
+  drawPopups(board, now, colors) {
+    const { width, height } = this.layout;
+    const animated = this.fx.level !== "off";
+    // Under the grid where there is room, otherwise just below the danger line
+    const tierY = height > BOARD_BOTTOM_Y + 125 ? BOARD_BOTTOM_Y + 60 : BUFFER_LINE_Y + 50;
+    const latest = board.score_popups[board.score_popups.length - 1];
+
+    for (const popup of board.score_popups) {
+      const age = now - popup.created_at;
+      const progress = age / SCORE_POPUP_MS;
+      const intro = age < SCORE_POPUP_INTRO_MS;
+      const alpha = intro ? 1 : Math.max(0, Math.min(1, (1 - progress) * 2.2));
+      const since = intro ? age : age - SCORE_POPUP_INTRO_MS;
+      const punch = animated ? 0.6 + 0.4 * easeOutBack(since / 160) : 1;
+
+      let text = `+${formatScore(popup.points)}`;
+      if (intro) {
+        text = [popup.base_points, popup.multiplier, ...popup.multiplier_values].join(" x ");
+        if (popup.bingo) text += ` x ${BINGO_BONUS_MULTIPLIER}`;
+      }
+      const size = intro ? 28 : 34 + Math.min(popup.tier, 6) * 2;
+      this.drawLabel(text, popup.x, popup.y - 42 * progress, size, colors.SCORE_POPUP_COLOR, alpha, punch, colors);
+
+      // Words scored together would print over each other here
+      if (popup !== latest) continue;
+      const tierPunch = animated ? 0.6 + 0.4 * easeOutBack(age / 220) : 1;
+      this.drawLabel(tierName(popup.tier), width / 2, tierY, 28 + popup.tier * 2, tierColor(popup.tier), alpha, tierPunch, colors);
+      if (popup.bingo) {
+        this.drawLabel("BINGO!", width / 2, tierY + 48, 50, colors.SCORE_POPUP_COLOR, alpha, tierPunch, colors);
+      } else if (this.fx.streak > 1) {
+        this.drawLabel(`${this.fx.streak} IN A ROW`, width / 2, tierY + 36, 20, colors.TEXT_COLOR, alpha, tierPunch, colors);
+      }
+    }
+  }
+
+  /** Outlined text that stays readable over tiles and never leaves the board. */
+  drawLabel(text, x, y, size, color, alpha, scale, colors) {
     const ctx = this.ctx;
-    ctx.fillStyle = rgbStr(MULTIPLIER_GLOW_COLOR);
-    ctx.strokeStyle = rgbStr(MULTIPLIER_COLOR);
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x, y - FALLING_RADIUS);
-    ctx.lineTo(x + FALLING_RADIUS, y);
-    ctx.lineTo(x, y + FALLING_RADIUS);
-    ctx.lineTo(x - FALLING_RADIUS, y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "rgb(30, 30, 30)";
-    ctx.font = `bold 24px ${this.fontFamily}`;
+    ctx.save();
+    ctx.font = `bold ${size}px ${this.fontFamily}`;
     ctx.textAlign = "center";
-    ctx.fillText(`${value}x`, x, y + 1);
+    const half = ctx.measureText(text).width / 2 + 8;
+    ctx.translate(Math.max(half, Math.min(this.layout.width - half, x)), y);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = alpha;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = rgbStr(colors.BG);
+    ctx.strokeText(text, 0, 0);
+    ctx.fillStyle = rgbStr(color);
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
   }
 }

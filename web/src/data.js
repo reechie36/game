@@ -141,6 +141,11 @@ export function letterColor(letter, dragging = false) {
   ];
 }
 
+/** "12" or "12.4": two decimals at most, none when they are zero. */
+export function formatScore(score) {
+  return String(Math.round(score * 100) / 100);
+}
+
 export function tierColor(tier) {
   return TIER_COLORS[tier] || TIER_COLORS[1];
 }

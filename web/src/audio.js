@@ -17,6 +17,7 @@ export class AudioEngine {
     this.muted = muted;
     this.ctx = null;
     this.masterGain = null;
+    this.musicGain = null;
     this.buffers = new Map();
     this.unlocked = false;
     this.preloadPromise = null;
@@ -38,9 +39,16 @@ export class AudioEngine {
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
       this.masterGain.connect(this.ctx.destination);
+      // iOS ignores audio.volume, so music volume has to go through a gain node
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.value = this.getMusicVolume();
+      this.ctx.createMediaElementSource(this.music).connect(this.musicGain);
+      this.musicGain.connect(this.ctx.destination);
+      this.music.volume = 1;
       this.applyVolume();
     }
-    if (this.ctx.state === "suspended") {
+    // iOS reports "interrupted" after a phone call
+    if (this.ctx.state === "suspended" || this.ctx.state === "interrupted") {
       this.ctx.resume().catch((err) => {
         console.warn("Could not resume audio context:", err);
       });
@@ -62,7 +70,12 @@ export class AudioEngine {
 
   setMusicVolume(vol) {
     this.musicVolume = Math.max(0, Math.min(1, vol));
-    this.music.volume = this.getMusicVolume();
+    this.applyMusicVolume();
+  }
+
+  applyMusicVolume() {
+    if (this.musicGain) this.musicGain.gain.value = this.getMusicVolume();
+    else this.music.volume = this.getMusicVolume();
   }
 
   setMuted(isMuted) {
@@ -81,7 +94,8 @@ export class AudioEngine {
     if (this.currentMusicIndex < 0) {
       this.currentMusicIndex = 0;
     }
-    this.music.volume = this.getMusicVolume();
+    this.ensureContext();
+    this.applyMusicVolume();
     this.music.muted = false;
     const playback = this.music.play();
     playback.catch((err) => {
@@ -171,7 +185,8 @@ export class AudioEngine {
     return this.preloadPromise;
   }
 
-  async play(name) {
+  /** `rate` shifts pitch and speed together; 1 is the original sound. */
+  async play(name, rate = 1) {
     if (this.muted || this.volume <= 0) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -194,6 +209,7 @@ export class AudioEngine {
     try {
       const source = ctx.createBufferSource();
       source.buffer = buffer;
+      source.playbackRate.value = rate;
       source.connect(this.masterGain);
       source.start(0);
     } catch (err) {

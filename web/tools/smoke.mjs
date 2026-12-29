@@ -366,7 +366,7 @@ const scenarios = {
   }],
 
   "game over: name prompt, skip and late responses": [PHONE, async (p) => {
-    const over = `shuffall.board.score = 12; shuffall.board.game_over = true; shuffall.board.ended_at = performance.now(); shuffall.handleGameOver(); 0`;
+    const over = `shuffall.board.score = 12; shuffall.board.game_over = true; shuffall.board.ended_at = performance.now(); shuffall.handleGameOver(); if (shuffall.state === "ending") shuffall.finishGame(); 0`;
     await p.play();
     await p.eval(over);
     assert((await p.state()) === "game_over", "offline players should not be asked for a name");
@@ -392,6 +392,98 @@ const scenarios = {
     await p.eval("shuffall.reply()");
     await sleep(50);
     assert((await p.eval(`document.getElementById("gameover-overlay").classList.contains("hidden")`)), "a late reply covered the new game");
+  }],
+  "effects: streak, wrong word, danger countdown, collapse": [PHONE, async (p) => {
+    await p.play();
+    await p.eval(`import("/web/src/board.js").then(({ Row }) => shuffall.board.rows.push(new Row(), new Row()))`);
+    const confirm = (row, end) => p.eval(`shuffall.board.try_clear_segment(${row}, 0, ${end}, performance.now()); 0`);
+    await p.fill(0, "cat");
+    await p.fill(1, "quizzed");
+    await p.fill(2, "xqz");
+    await confirm(0, 2);
+    await sleep(200);
+    await p.shot("fx-checking");
+    await retry(() => p.eval("shuffall.board.words_made === 1"), "first word", 3000);
+    await confirm(1, 6);
+    await retry(() => p.eval("shuffall.board.words_made === 2"), "second word", 3000);
+    await sleep(60);
+    assert((await p.eval("shuffall.effects.streak")) === 2, "two quick words should be a streak");
+    assert((await p.eval("shuffall.effects.particles.length")) > 50, "bingo should throw confetti");
+    await p.shot("fx-bingo");
+    await confirm(1, 2); // the full row has gone, so the last one moved down
+    await retry(() => p.eval("shuffall.board.rows[1].isLocked(0)"), "wrong word locks", 3000);
+    await sleep(500);
+    await p.shot("fx-locked");
+
+    // Stack over the line: countdown, then the collapse and the results
+    await p.eval(`import("/web/src/board.js").then(({ Row }) => {
+      for (let i = 0; i < 7; i++) {
+        const row = new Row();
+        [..."stonejw"].forEach((l, c) => { if ((i + c) % 3) row.cells[c] = l; });
+        shuffall.board.rows.push(row);
+      }
+    })`);
+    await retry(() => p.eval("shuffall.board.grace_active"), "grace period");
+    await sleep(500);
+    await p.shot("fx-danger");
+    await p.eval("shuffall.board.grace_end = performance.now(); 0");
+    await retry(async () => (await p.state()) === "ending", "collapse");
+    await sleep(350);
+    await p.shot("fx-collapse");
+    await retry(async () => (await p.state()) === "game_over", "results after the collapse", 4000);
+    await sleep(900);
+    assert((await p.eval(`document.getElementById("gameover-words").textContent`)) === "2", "results should count 2 words");
+    assert((await p.eval(`document.getElementById("gameover-longest").textContent`)) === "QUIZZED", "longest word");
+    assert((await p.eval(`document.getElementById("gameover-score").textContent.split(": ")[1]`)) === (await p.eval("String(Math.round(shuffall.board.score * 100) / 100)")), "score should finish counting up");
+    await p.shot("fx-results");
+  }],
+
+  "effects: off means still, skip works": [PHONE, async (p) => {
+    await p.eval(`shuffall.handleOpenSettings()`);
+    await p.shot("fx-settings");
+    assert(await p.eval(`document.getElementById("btn-settings-vibration").offsetHeight > 0`), "vibration toggle missing on touch");
+    await p.eval(`shuffall.handleEffectsChange("off")`);
+    await p.play();
+    await p.fill(0, "cat");
+    await p.eval("shuffall.board.try_clear_segment(0, 0, 2, performance.now()); 0");
+    await retry(() => p.eval("shuffall.board.words_made === 1"), "word", 3000);
+    assert((await p.eval("shuffall.effects.particles.length")) === 0, "no particles when off");
+    await p.eval("shuffall.board.game_over = true; shuffall.handleGameOver(); 0");
+    assert((await p.state()) === "game_over", "no collapse when off");
+
+    await p.eval(`shuffall.handleEffectsChange("full")`);
+    await p.play();
+    await p.eval("shuffall.board.end_reason = 'top_out'; shuffall.board.game_over = true; shuffall.handleGameOver(); 0");
+    await p.tap([200, 400]);
+    assert((await p.state()) === "ending", "a tap already in flight must not skip");
+    await sleep(350);
+    await p.tap([200, 400]);
+    assert((await p.state()) === "game_over", "a tap should skip the collapse");
+  }],
+};
+
+// Timings are only meaningful with the machine to itself, so these run last.
+// This covers the game's own drawing code (about 0.5 ms). Painting the pixels is
+// left out: headless Chrome does that without a GPU, so it says nothing about phones.
+const soloScenarios = {
+  "drawing code for a full board with confetti stays under 3 ms": [PHONE, async (p) => {
+    await p.play();
+    const ms = await p.eval(`import("/web/src/board.js").then(({ Row, FallingLetter }) => {
+      const app = shuffall, b = app.board;
+      for (let i = 0; i < 6; i++) { const r = new Row(); r.cells = [..."stonejw"]; b.rows.push(r); }
+      for (let i = 0; i < 15; i++) b.falling.push(new FallingLetter("abcdefghijklmno"[i], 30 * i + 30, 60));
+      app.effects.confetti(512); app.effects.confetti(512); app.effects.confetti(512);
+      app.renderer.renderGame(b, performance.now());
+      const frames = [];
+      for (let i = 0; i < 120; i++) {
+        const start = performance.now();
+        app.renderer.renderGame(b, performance.now());
+        frames.push(performance.now() - start);
+      }
+      return frames.sort((a, b) => a - b)[60];
+    })`);
+    console.log(`    median ${ms.toFixed(1)} ms per frame`);
+    assert(ms < 3, `drawing takes ${ms.toFixed(1)} ms per frame`);
   }],
 };
 
@@ -441,8 +533,7 @@ async function main() {
     ]);
     const browser = await connect(info.webSocketDebuggerUrl);
 
-    const queue = Object.entries(scenarios);
-    const worker = async () => {
+    const worker = async (queue) => {
       for (let next = queue.shift(); next; next = queue.shift()) {
         const [name, [viewport, run]] = next;
         try {
@@ -456,7 +547,9 @@ async function main() {
         }
       }
     };
-    await Promise.all(Array.from({ length: 4 }, worker));
+    const queue = Object.entries(scenarios);
+    await Promise.all(Array.from({ length: 4 }, () => worker(queue)));
+    await worker(Object.entries(soloScenarios));
     await browser.send("Browser.close").catch(() => {});
   } finally {
     const exited = chrome.exitCode !== null || new Promise((r) => chrome.once("exit", r));

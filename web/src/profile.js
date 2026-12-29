@@ -2,6 +2,8 @@
  * Player profile and settings persistence via localStorage.
  */
 
+import { FX_LEVELS } from "./effects.js";
+
 const STORAGE_KEY = "letter_rise_profile";
 const THEMES = new Set(["default", "gruvbox-dark", "gruvbox-light"]);
 
@@ -64,6 +66,8 @@ export class ProfileManager {
       sound_volume: typeof data.sound_volume === "number" ? data.sound_volume : 0.75,
       music_volume: typeof data.music_volume === "number" ? data.music_volume : 0.75,
       sound_muted: typeof data.sound_muted === "boolean" ? data.sound_muted : false,
+      effects: FX_LEVELS.includes(data.effects) ? data.effects : "full",
+      vibration: data.vibration !== false,
       seen_howto: data.seen_howto === true,
       theme: THEMES.has(data.theme) ? data.theme : "default",
     };
@@ -106,6 +110,18 @@ export class ProfileManager {
   setMusicVolume(volume) {
     this.profile.music_volume = Math.max(0, Math.min(1, volume));
     this.save();
+  }
+
+  setEffects(level) {
+    if (!FX_LEVELS.includes(level)) return;
+    this.profile.effects = level;
+    this.save();
+  }
+
+  toggleVibration() {
+    this.profile.vibration = !this.profile.vibration;
+    this.save();
+    return this.profile.vibration;
   }
 
   markHowtoSeen() {

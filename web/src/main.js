@@ -4,7 +4,8 @@
 
 import { AudioEngine } from "./audio.js";
 import { Board } from "./board.js";
-import { loadWords } from "./data.js";
+import { formatScore, loadWords } from "./data.js";
+import { Effects } from "./effects.js";
 import { InputHandler } from "./input.js";
 import { fitLayout } from "./layout.js";
 import { LeaderboardClient } from "./leaderboard.js";
@@ -13,6 +14,18 @@ import { ProfileManager } from "./profile.js";
 import { GAME_MODES } from "./config.js";
 import { Renderer } from "./render.js";
 import { UIManager } from "./ui.js";
+
+// Vibration patterns in ms, by sound event
+const BUZZ = {
+  pickup: 8,
+  place: 12,
+  success: 25,
+  bingo: [30, 40, 60],
+  error: [20, 40, 20],
+  warning: 60,
+  game_over: 120,
+};
+const SKIP_GUARD_MS = 300; // ignore taps already in flight when the game ends
 
 class GameApp {
   constructor() {
@@ -35,15 +48,19 @@ class GameApp {
     );
 
     this.leaderboard = new LeaderboardClient(this.profileManager);
-    this.renderer = new Renderer(this.canvas);
+    this.effects = new Effects(document.getElementById("app-container"));
+    this.effects.setLevel(profile.effects);
+    this.renderer = new Renderer(this.canvas, this.effects);
     this.board = new Board(performance.now());
 
     this.inputHandler = new InputHandler(this.canvas, this.board, {
-      onSound: (sound) => this.audio.play(sound),
+      // Slight pitch variation keeps repeated clicks from sounding mechanical
+      onSound: (sound) => this.playSound(sound, 0.94 + Math.random() * 0.12),
+      onPlace: (row, col) => this.effects.onPlace(row, col),
       isActive: () => this.state === "playing",
     });
 
-    this.state = "menu"; // "menu" | "mode_picker" | "howto" | "name_entry" | "settings" | "leaderboard" | "countdown" | "playing" | "paused" | "game_over"
+    this.state = "menu"; // "menu" | "mode_picker" | "howto" | "name_entry" | "settings" | "leaderboard" | "countdown" | "playing" | "paused" | "ending" | "game_over"
     this.nameReturnState = "menu"; // "menu" | "settings" | "game_over"
     this.playAfterHowto = false;
     this.settingsReturnState = "menu";
@@ -68,6 +85,8 @@ class GameApp {
       onNameSubmit: (name) => this.handleNameSubmit(name),
       onNameCancel: () => this.handleNameCancel(),
       onPublicToggle: () => this.handlePublicToggle(),
+      onEffectsChange: (level) => this.handleEffectsChange(level),
+      onVibrationToggle: () => this.handleVibrationToggle(),
       onThemeChange: (theme) => this.handleThemeChange(theme),
       onVolumeChange: (vol) => this.handleVolumeChange(vol),
       onMusicVolumeChange: (vol) => this.handleMusicVolumeChange(vol),
@@ -86,6 +105,15 @@ class GameApp {
     this.ui.updateMenuUI(this.profileManager.profile);
     this.ui.updateModePickerUI(this.profileManager.profile);
     this.ui.showState("menu");
+  }
+
+  playSound(name, rate = 1) {
+    this.audio.play(name, rate);
+    this.buzz(name);
+  }
+
+  buzz(name) {
+    if (this.profileManager.profile.vibration && BUZZ[name]) navigator.vibrate?.(BUZZ[name]);
   }
 
   setupLayout() {
@@ -128,8 +156,14 @@ class GameApp {
       }
     });
 
+    window.addEventListener("pointerdown", () => this.skipEnding());
+
     // Keyboard shortcuts
     window.addEventListener("keydown", (e) => {
+      if (this.state === "ending") {
+        this.skipEnding();
+        return;
+      }
       if (this.state === "playing" && (e.key === "p" || e.key === "P")) {
         this.pauseGame();
       } else if (this.state === "paused" && (e.key === "p" || e.key === "P")) {
@@ -163,6 +197,7 @@ class GameApp {
     if (newState === "menu" && oldState !== "menu") {
       this.board = new Board(performance.now(), "endless", this.layout);
       this.inputHandler.setBoard(this.board);
+      this.effects.reset();
       this.submitted = false;
       this.isNewBest = false;
       this.renderer.resetViewportEffects();
@@ -175,7 +210,7 @@ class GameApp {
       } else {
         this.audio.playNextMusic();
       }
-    } else if (oldState === "playing" || newState === "paused" || newState === "game_over") {
+    } else if (oldState === "playing" || newState === "paused" || newState === "ending" || newState === "game_over") {
       this.audio.pauseMusic();
     }
 
@@ -297,6 +332,17 @@ class GameApp {
     this.ui.updateSettingsUI(this.profileManager.profile);
   }
 
+  handleEffectsChange(level) {
+    this.profileManager.setEffects(level);
+    this.effects.setLevel(level);
+  }
+
+  handleVibrationToggle() {
+    this.profileManager.toggleVibration();
+    this.buzz("success");
+    this.ui.updateSettingsUI(this.profileManager.profile);
+  }
+
   handleThemeChange(theme) {
     if (this.profileManager.setTheme(theme)) {
       this.applyTheme(this.profileManager.profile.theme);
@@ -334,6 +380,7 @@ class GameApp {
     this.selectedMode = GAME_MODES[mode] ? mode : "endless";
     this.board = new Board(now, this.selectedMode, this.layout);
     this.inputHandler.setBoard(this.board);
+    this.effects.reset();
     this.submitted = false;
     this.isNewBest = false;
     if (this.selectedMode === "time_attack") {
@@ -373,6 +420,20 @@ class GameApp {
 
   handleGameOver() {
     this.inputHandler.cancelDrag();
+    this.endingStart = performance.now();
+    this.endingUntil = this.endingStart + this.effects.collapse(this.board);
+    this.switchState("ending");
+    if (this.endingUntil === this.endingStart) this.finishGame();
+  }
+
+  skipEnding() {
+    if (this.state === "ending" && performance.now() - this.endingStart > SKIP_GUARD_MS) {
+      this.finishGame();
+    }
+  }
+
+  /** After the collapse: record the score and show the results. */
+  finishGame() {
     this.switchState("game_over");
     this.isNewBest = this.profileManager.updatePersonalBest(this.board.score, this.board.mode);
 
@@ -388,7 +449,7 @@ class GameApp {
       this.state = "name_entry";
       this.ui.promptName(
         "",
-        `You scored ${this.board.score.toFixed(2)}! Add a name to join the leaderboard.`,
+        `You scored ${formatScore(this.board.score)}! Add a name to join the leaderboard.`,
         "SKIP"
       );
     } else {
@@ -405,15 +466,13 @@ class GameApp {
 
   showResults(rank, message) {
     this.state = "game_over";
-    this.ui.showGameOver(
-      this.board.score,
-      this.isNewBest,
+    this.ui.showGameOver(this.board, {
+      isNewBest: this.isNewBest,
       rank,
       message,
-      this.board.mode,
-      this.board.end_reason,
-      this.board.elapsed_seconds(performance.now())
-    );
+      seconds: this.board.elapsed_seconds(performance.now()),
+      animate: this.effects.level === "full",
+    });
   }
 
   submitScore() {
@@ -460,19 +519,26 @@ class GameApp {
         this.board.update(dt, now);
       }
 
+      this.effects.consume(this.board, now);
       if (this.board.sound_events.length > 0) {
         for (const evt of this.board.sound_events) {
-          this.audio.play(evt);
+          const scored = evt === "success" || evt === "bingo";
+          this.playSound(evt, scored ? this.effects.streakRate() : 1);
         }
         this.board.sound_events.length = 0;
       }
 
       if (this.board.game_over && !wasGameOver) {
         this.handleGameOver();
+      } else if (this.state === "ending" && now >= this.endingUntil) {
+        this.finishGame();
       }
 
       // Render gameplay if active or paused
-      if (this.state === "playing" || this.state === "paused" || this.state === "game_over") {
+      if (["playing", "paused", "ending", "game_over"].includes(this.state)) {
+        if (this.state !== "paused") {
+          this.effects.update(dt, this.board, this.inputHandler.dragging, now);
+        }
         const input = this.inputHandler;
         const candidate = input.getActiveCandidate();
         this.renderer.renderGame(
@@ -482,7 +548,7 @@ class GameApp {
           input.dragging ? input.getDropTarget() : input.findGridCellAt(input.hoverPos),
           input.dragging
         );
-        this.ui.updateHud(this.board, now);
+        this.ui.updateHud(this.board, now, dt, this.effects.level !== "off");
         this.ui.setCandidateWord(
           candidate
             ? this.board.rows[candidate[0]].segmentWord(candidate[1], candidate[2])
