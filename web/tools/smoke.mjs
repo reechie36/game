@@ -751,6 +751,10 @@ const scenarios = {
     assert((await look("pause-overlay")).startsWith("none"), "pause must keep the board covered");
     await sleep(300);
     await p.shot("glass-menu");
+    await p.play();
+    await p.eval("shuffall.pauseGame(); 0");
+    await sleep(100);
+    await p.shot("tone-pause");
     for (const [name, open] of Object.entries({
       settings: "shuffall.handleOpenSettings()", daily: "shuffall.openDaily()", book: "shuffall.openWordBook()", howto: "shuffall.openHowto(false)",
     })) {
@@ -758,9 +762,25 @@ const scenarios = {
       await sleep(150);
       await p.shot(`glass-${name}`);
     }
-    await p.eval(`shuffall.handleThemeChange("gruvbox-light"); shuffall.switchState("menu"); 0`);
-    await sleep(150);
-    await p.shot("glass-light");
+    // Labels stay readable on every coloured button, title and theme
+    for (const theme of ["default", "gruvbox-dark", "gruvbox-light"]) {
+      await p.eval(`shuffall.handleThemeChange("${theme}"); shuffall.switchState("menu"); 0`);
+      await sleep(300);
+      await p.shot(`tone-${theme}`);
+      const worst = JSON.parse(await p.eval(`(() => {
+        const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+        const paint = (...layers) => { ctx.clearRect(0, 0, 1, 1); for (const c of layers) { ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); } return ctx.getImageData(0, 0, 1, 1).data; };
+        const lum = (d) => [0.2126, 0.7152, 0.0722].reduce((sum, k, i) => { const v = d[i] / 255; return sum + k * (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0);
+        const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+        const page = getComputedStyle(document.documentElement).getPropertyValue("--bg-color");
+        return JSON.stringify([...document.querySelectorAll("[data-tone]")].map((el) => {
+          const s = getComputedStyle(el);
+          return [ratio(paint(page, s.color), paint(page, s.backgroundColor)), el.id || el.textContent];
+        }).sort((a, b) => a[0] - b[0])[0]);
+      })()`));
+      assert(worst[0] >= 4.5, `${theme}: "${worst[1]}" has contrast ${worst[0].toFixed(1)}`);
+    }
+    assert(await p.eval(`document.querySelector("#btn-settings-public").dataset.tone === "play"`), "a setting that is on is green");
     await p.eval(`shuffall.handleEffectsChange("off"); 0`);
     assert((await look("menu-overlay")) === "none|none", `effects off: ${await look("menu-overlay")}`);
   }],

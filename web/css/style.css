@@ -1254,3 +1254,74 @@ input {
 .has-strip:not(.board-visible) .target-strip {
   visibility: hidden;
 }
+
+/* One colour per kind of action, the same on every screen:
+   play, daily, words, scores, info (help, sharing, updates), leave (loses the
+   current game or silences it) and plain (settings, back). The label always
+   says it too, so nothing depends on colour alone. */
+:root {
+  --tone-play: rgb(80, 200, 110);
+  --tone-daily: rgb(235, 190, 80);
+  --tone-words: rgb(170, 125, 245);
+  --tone-scores: rgb(245, 140, 70);
+  --tone-info: rgb(80, 175, 235);
+  --tone-leave: rgb(235, 95, 95);
+  --tone-plain: rgb(165, 165, 182);
+}
+
+:root[data-theme="gruvbox-dark"] {
+  --tone-main: 22%;
+  --tone-play: #b8bb26;
+  --tone-daily: #fabd2f;
+  --tone-words: #d3869b;
+  --tone-scores: #fe8019;
+  --tone-info: #83a598;
+  --tone-leave: #fb4934;
+  --tone-plain: #bdae93;
+}
+
+:root[data-theme="gruvbox-light"] {
+  --tone-main: 24%;
+  --tone-play: #6b6a0b;
+  --tone-daily: #8a5206;
+  --tone-words: #8f3f71;
+  --tone-scores: #af3a03;
+  --tone-info: #076678;
+  --tone-leave: #9d0006;
+  --tone-plain: #665c54;
+}
+
+[data-tone="play"] { --tone: var(--tone-play); }
+[data-tone="daily"] { --tone: var(--tone-daily); }
+[data-tone="words"] { --tone: var(--tone-words); }
+[data-tone="scores"] { --tone: var(--tone-scores); }
+[data-tone="info"] { --tone: var(--tone-info); }
+[data-tone="leave"] { --tone: var(--tone-leave); }
+[data-tone="plain"] { --tone: var(--tone-plain); }
+
+.title-large[data-tone] {
+  color: var(--tone);
+}
+
+.menu-btn[data-tone] {
+  border-color: color-mix(in srgb, var(--tone) 70%, transparent);
+  background: color-mix(in srgb, var(--tone) 18%, var(--btn-glass, var(--btn-bg)));
+}
+
+.menu-btn[data-tone]:hover,
+.menu-btn[data-tone]:focus-visible {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 26%, var(--btn-glass, var(--btn-bg)));
+  color: var(--text-color);
+}
+
+/* The main action of a screen stands out from the others */
+.menu-btn.primary[data-tone] {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) var(--tone-main, 36%), var(--btn-glass, var(--btn-bg)));
+}
+
+.menu-btn.primary[data-tone]:hover,
+.menu-btn.primary[data-tone]:focus-visible {
+  background: color-mix(in srgb, var(--tone) calc(var(--tone-main, 36%) + 6%), var(--btn-glass, var(--btn-bg)));
+}

@@ -324,6 +324,7 @@ export class UIManager {
   updateSettingsUI(profile) {
     this.settingsNameDisplay.textContent = `Player: ${profile.player_name || "(not set)"}`;
     this.btnSettingsPublic.textContent = `GLOBAL SCORES: ${profile.public ? "ON" : "OFF"}`;
+    this.btnSettingsPublic.dataset.tone = profile.public ? "play" : "plain";
     this.volumeSlider.value = profile.sound_volume;
     this.volumeLabel.textContent = profile.sound_muted
       ? "SOUND: MUTED"
@@ -335,6 +336,8 @@ export class UIManager {
     this.btnSettingsMute.textContent = profile.sound_muted ? "UNMUTE SOUND" : "MUTE SOUND";
     this.effectsSelect.value = profile.effects;
     this.btnSettingsVibration.textContent = `VIBRATION: ${profile.vibration ? "ON" : "OFF"}`;
+    this.btnSettingsVibration.dataset.tone = profile.vibration ? "play" : "plain";
+    this.btnSettingsMute.dataset.tone = profile.sound_muted ? "leave" : "plain";
     // Not supported on iPhone
     this.btnSettingsVibration.hidden = !navigator.vibrate;
     this.themeSelect.value = profile.theme;

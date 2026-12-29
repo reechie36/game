@@ -54,7 +54,7 @@
       <div class="overlay-panel">
         <div id="update-bar" class="update-bar" role="status" hidden>
           <span>New version ready</span>
-          <button id="btn-update" class="menu-btn" type="button">UPDATE</button>
+          <button id="btn-update" data-tone="info" class="menu-btn" type="button">UPDATE</button>
         </div>
         <h1 class="title-large home-title">Shuffall</h1>
         <form id="menu-name-form" class="name-form">
@@ -74,16 +74,16 @@
           <p id="menu-name-status" class="hint-text">Enter a name for leaderboard scores.</p>
         </form>
         <div class="btn-group">
-          <button id="btn-menu-play" class="menu-btn primary">PLAY</button>
-          <button id="btn-menu-daily" class="menu-btn daily-btn">
+          <button id="btn-menu-play" data-tone="play" class="menu-btn primary">PLAY</button>
+          <button id="btn-menu-daily" data-tone="daily" class="menu-btn daily-btn">
             <span>DAILY CHALLENGE</span>
             <small id="menu-daily-status"></small>
           </button>
-          <button id="btn-menu-howto" class="menu-btn">HOW TO PLAY</button>
-          <button id="btn-menu-wordbook" class="menu-btn">WORD BOOK</button>
-          <button id="btn-menu-leaderboard" class="menu-btn">LEADERBOARD</button>
+          <button id="btn-menu-howto" data-tone="info" class="menu-btn">HOW TO PLAY</button>
+          <button id="btn-menu-wordbook" data-tone="words" class="menu-btn">WORD BOOK</button>
+          <button id="btn-menu-leaderboard" data-tone="scores" class="menu-btn">LEADERBOARD</button>
           <button id="btn-menu-settings" class="menu-btn">SETTINGS</button>
-          <button id="btn-menu-install" class="menu-btn" hidden>INSTALL APP</button>
+          <button id="btn-menu-install" data-tone="info" class="menu-btn" hidden>INSTALL APP</button>
           <p id="ios-install-help" class="install-help" hidden>
             In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.
           </p>
@@ -95,14 +95,14 @@
     <div id="mode-overlay" class="overlay hidden">
       <div class="menu-letter-rain" aria-hidden="true"></div>
       <div class="overlay-panel mode-panel">
-        <h2 class="title-large">CHOOSE MODE</h2>
+        <h2 class="title-large" data-tone="play">CHOOSE MODE</h2>
         <div class="mode-option">
-          <button id="btn-mode-endless" class="menu-btn primary">ENDLESS</button>
+          <button id="btn-mode-endless" data-tone="play" class="menu-btn primary">ENDLESS</button>
           <p>Survive as long as you can while scoring.</p>
           <span id="mode-endless-best" class="mode-best">BEST: 0</span>
         </div>
         <div class="mode-option">
-          <button id="btn-mode-time-attack" class="menu-btn">TIME ATTACK</button>
+          <button id="btn-mode-time-attack" data-tone="play" class="menu-btn">TIME ATTACK</button>
           <p>Score as much as possible before 2:00 expires.</p>
           <span id="mode-time-best" class="mode-best">BEST: 0</span>
         </div>
@@ -114,16 +114,16 @@
     <div id="daily-overlay" class="overlay hidden">
       <div class="menu-letter-rain" aria-hidden="true"></div>
       <div class="overlay-panel daily-panel">
-        <h2 class="title-large">DAILY CHALLENGE</h2>
+        <h2 class="title-large" data-tone="daily">DAILY CHALLENGE</h2>
         <p id="daily-date" class="wordbook-total"></p>
         <p>Two minutes. Everyone gets the same letters in the same order. New letters at midnight UTC.</p>
         <p id="daily-status" class="daily-status"></p>
         <p id="daily-streak"></p>
         <div class="btn-group">
-          <button id="btn-daily-play" class="menu-btn primary">START RANKED RUN</button>
-          <button id="btn-daily-share" class="menu-btn" hidden>SHARE RESULT</button>
+          <button id="btn-daily-play" data-tone="play" class="menu-btn primary">START RANKED RUN</button>
+          <button id="btn-daily-share" data-tone="info" class="menu-btn" hidden>SHARE RESULT</button>
           <p class="hint-text share-status" role="status"></p>
-          <button id="btn-daily-scores" class="menu-btn">DAILY SCORES</button>
+          <button id="btn-daily-scores" data-tone="scores" class="menu-btn">DAILY SCORES</button>
           <button id="btn-daily-back" class="menu-btn">BACK</button>
         </div>
       </div>
@@ -133,7 +133,7 @@
     <div id="howto-overlay" class="overlay hidden">
       <div class="menu-letter-rain" aria-hidden="true"></div>
       <div class="overlay-panel">
-        <h2 class="title-large">HOW TO PLAY</h2>
+        <h2 class="title-large" data-tone="info">HOW TO PLAY</h2>
         <ol class="howto-list">
           <li><strong>Drag</strong> falling letters into the grid to spell words of up to 7 letters.</li>
           <li><strong>Confirm</strong> a word by tapping it twice<span class="kbd-hint"> or pressing Space</span>.</li>
@@ -141,7 +141,7 @@
           <li>Wrong words <strong>lock red</strong>. Score a word right next to them to unlock.</li>
           <li>New rows push up from below. Don't stay above the <strong>red line</strong> for 10 seconds!</li>
         </ol>
-        <button id="btn-howto-ok" class="menu-btn primary">GOT IT</button>
+        <button id="btn-howto-ok" data-tone="play" class="menu-btn primary">GOT IT</button>
       </div>
     </div>
 
@@ -149,7 +149,7 @@
     <div id="wordbook-overlay" class="overlay hidden">
       <div class="menu-letter-rain" aria-hidden="true"></div>
       <div class="overlay-panel wordbook-panel">
-        <h2 class="title-large">WORD BOOK</h2>
+        <h2 class="title-large" data-tone="words">WORD BOOK</h2>
         <p id="wordbook-total" class="wordbook-total"></p>
         <details class="rarity-guide">
           <summary>How does rarity work?</summary>
@@ -167,7 +167,7 @@
           </select>
         </div>
         <div id="wordbook-body" class="wordbook-body"></div>
-        <button id="btn-wordbook-back" class="menu-btn primary">BACK</button>
+        <button id="btn-wordbook-back" class="menu-btn">BACK</button>
         <div class="wordbook-backup">
           <button id="btn-wordbook-export" type="button">Export</button>
           <button id="btn-wordbook-import" type="button">Import</button>
@@ -206,7 +206,7 @@
     <div id="settings-overlay" class="overlay hidden">
       <div class="menu-letter-rain" aria-hidden="true"></div>
       <div class="overlay-panel">
-        <h2 class="title-large">SETTINGS</h2>
+        <h2 class="title-large" data-tone="plain">SETTINGS</h2>
         <p id="settings-name-display" class="subtitle" style="color: var(--accent-gold);"></p>
         <div class="btn-group">
           <button id="btn-settings-edit-name" class="menu-btn">EDIT DISPLAY NAME</button>
@@ -247,7 +247,7 @@
             <p>"Canon in D Major" by Kevin MacLeod, CC BY 3.0 (creativecommons.org/licenses/by/3.0)</p>
             <p>Mozart: Andante, Concerto K. 467, played by Markus Staab</p>
           </details>
-          <button id="btn-settings-back" class="menu-btn primary" style="margin-top: 10px;">BACK</button>
+          <button id="btn-settings-back" class="menu-btn" style="margin-top: 10px;">BACK</button>
         </div>
       </div>
     </div>
@@ -256,7 +256,7 @@
     <div id="leaderboard-overlay" class="overlay hidden">
       <div class="menu-letter-rain" aria-hidden="true"></div>
       <div class="overlay-panel" style="max-width: 680px;">
-        <h2 class="title-large" style="font-size: 28px; margin-bottom: 16px;">GLOBAL LEADERBOARD</h2>
+        <h2 class="title-large" data-tone="scores" style="font-size: 28px; margin-bottom: 16px;">GLOBAL LEADERBOARD</h2>
         <div class="leaderboard-tabs" role="tablist" aria-label="Leaderboard mode">
           <button id="btn-leaderboard-daily" class="menu-btn" role="tab">DAILY</button>
           <button id="btn-leaderboard-endless" class="menu-btn primary" role="tab">ENDLESS</button>
@@ -278,7 +278,7 @@
             <tbody id="leaderboard-body"></tbody>
           </table>
         </div>
-        <button id="btn-leaderboard-back" class="menu-btn primary" style="max-width: 280px;">BACK</button>
+        <button id="btn-leaderboard-back" class="menu-btn" style="max-width: 280px;">BACK</button>
       </div>
     </div>
 
@@ -288,10 +288,10 @@
         <h2 class="title-large">PAUSED</h2>
         <p id="pause-note" class="subtitle" style="font-size: 15px; color: #aaa; margin-bottom: 24px;">Your game is waiting.</p>
         <div class="btn-group">
-          <button id="btn-pause-resume" class="menu-btn primary">RESUME</button>
-          <button id="btn-pause-restart" class="menu-btn">RESTART</button>
+          <button id="btn-pause-resume" data-tone="play" class="menu-btn primary">RESUME</button>
+          <button id="btn-pause-restart" data-tone="leave" class="menu-btn">RESTART</button>
           <button id="btn-pause-settings" class="menu-btn">SETTINGS</button>
-          <button id="btn-pause-menu" class="menu-btn">MAIN MENU</button>
+          <button id="btn-pause-menu" data-tone="leave" class="menu-btn">MAIN MENU</button>
         </div>
       </div>
     </div>
@@ -310,10 +310,10 @@
         </dl>
         <p id="gameover-rank" class="hint-text" style="font-size: 16px; color: var(--accent-gold); margin-bottom: 20px;"></p>
         <div class="btn-group">
-          <button id="btn-gameover-share" class="menu-btn primary" hidden>SHARE RESULT</button>
+          <button id="btn-gameover-share" data-tone="info" class="menu-btn primary" hidden>SHARE RESULT</button>
           <p class="hint-text share-status" role="status"></p>
-          <button id="btn-gameover-restart" class="menu-btn primary">PLAY AGAIN<span class="kbd-hint">&nbsp;(R)</span></button>
-          <button id="btn-gameover-leaderboard" class="menu-btn">LEADERBOARD<span class="kbd-hint">&nbsp;(L)</span></button>
+          <button id="btn-gameover-restart" data-tone="play" class="menu-btn primary">PLAY AGAIN<span class="kbd-hint">&nbsp;(R)</span></button>
+          <button id="btn-gameover-leaderboard" data-tone="scores" class="menu-btn">LEADERBOARD<span class="kbd-hint">&nbsp;(L)</span></button>
           <button id="btn-gameover-menu" class="menu-btn">MAIN MENU<span class="kbd-hint">&nbsp;(M)</span></button>
         </div>
         <div id="results-words" class="wordbook-body results-words"></div>
